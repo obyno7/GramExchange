@@ -127,3 +127,34 @@ async def show_sell_list(query):
     kb = [
         [InlineKeyboardButton("⭐ Sell 50 Stars", callback_data="sell_product_50")],
         [InlineKeyboardButton("⭐ Sell 100 Stars", callback_data="sell_product_100")],
+        [InlineKeyboardButton("⭐ Sell 50 Stars", callback_data="sell_50")],
+        [InlineKeyboardButton("⭐ Sell 100 Stars", callback_data="sell_100")],
+        [InlineKeyboardButton("⭐ Sell 500 Stars", callback_data="sell_500")],
+        [InlineKeyboardButton("⬅️ Back", callback_data="back")],
+    ]
+    await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+
+# ===== MAIN =====
+def main():
+    if not BOT_TOKEN:
+        print("BOT_TOKEN not set!")
+        return
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
+    # Add handlers if they exist in file
+    try:
+        app.add_handler(CommandHandler("start", start))
+    except Exception as e:
+        print(f"start handler: {e}")
+    try:
+        app.add_handler(CommandHandler("admin", admin_panel))
+    except Exception as e:
+        print(f"admin handler: {e}")
+    try:
+        app.add_handler(CallbackQueryHandler(button_handler))
+    except Exception as e:
+        print(f"callback handler: {e}")
+    print("Bot started...")
+    app.run_polling()
+
+if __name__ == "__main__":
+    main()
