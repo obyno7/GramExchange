@@ -1,26 +1,25 @@
-
 import os, random
 from datetime import datetime, date
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
+from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
 from dotenv import load_dotenv
 
 load_dotenv()
 BOT_TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
-VOUCH_CHANNEL = os.getenv("VOUCH_CHANNEL", "@TonGramVouches")  # your vouch channel
+VOUCH_CHANNEL = os.getenv("VOUCH_CHANNEL", "@TonGramVouches")
 
 CONFIG = {"RATE": 0.0111, "BONUS_RATE": 0.03, "BONUS_MIN": 50, "REF_BONUS": 0.05, "ESCROW_FEE": 0.02}
 orders = {}
 order_counter = [1000]
-users_db = {}  # uid -> {balance, referrals, total_sold, last_daily, ref_by}
+users_db = {}
 VOUCHES = []
 ESCROWS = {}
 TASKS_DONE = {}
 
 BUY_PACKAGES = {50: 0.86, 100: 1.73, 500: 8.64, 1000: 17.28, 2500: 43.20}
 PREMIUM_PACKAGES = {"3 Months": 12.00, "6 Months": 20.00, "12 Months": 35.00}
-NAIRA_RATE = 1550  # 1 USDT = 1550 Naira - admin can change in /admin
+NAIRA_RATE = 1550
 
 def get_user(uid):
     if uid not in users_db:
@@ -39,8 +38,6 @@ def calc_sell(stars, uid=None):
     return usdt, bonus, daily, usdt + bonus + daily
 
 def auto_price_update():
-    # Simulated auto price - in real version fetch from Fragment API
-    # Random small movement +/- 1%
     CONFIG["RATE"] = round(CONFIG["RATE"] * random.uniform(0.99, 1.01), 5)
     return CONFIG["RATE"]
 
@@ -65,13 +62,13 @@ def main_menu(uid=None):
 
 def back_menu():
     return InlineKeyboardMarkup([[InlineKeyboardButton("🔙 Back to Menu", callback_data="menu")]])
-def is_admin(uid): return uid == ADMIN_ID
 
-# ===== START WITH REFERRAL =====
+def is_admin(uid):
+    return uid == ADMIN_ID
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     u = get_user(uid)
-    # Referral: /start ref_12345
     if context.args and context.args[0].startswith("ref_"):
         try:
             ref_id = int(context.args[0].replace("ref_", ""))
@@ -79,12 +76,15 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 u["ref_by"] = ref_id
                 ref_user = get_user(ref_id)
                 ref_user["referrals"] += 1
-                ref_user["balance"] += 0.50  # $0.50 bonus to referrer
-                try: await context.bot.send_message(ref_id, f"🎉 New referral! @{update.effective_user.username or uid} joined via your link.\nYou earned $0.50 bonus. Total referrals: {ref_user['referrals']}")
-                except: pass
+                ref_user["balance"] += 0.50
+                try:
+                    await context.bot.send_message(ref_id, f"🎉 New referral! @{update.effective_user.username or uid} joined via your link.\nYou earned $0.50 bonus. Total referrals: {ref_user['referrals']}")
+                except:
+                    pass
                 await update.message.reply_text("🎉 You joined via referral link! You get +2% bonus on first sell.")
                 u["daily_bonus"] = 1
-        except: pass
+        except:
+            pass
     text = f"👋 Welcome to Ton/Gram Exchange ⭐🛒\n\n⭐ Sell Stars for USDT\n⭐ Buy Stars - Cheap\n💎 Premium\n💵 Buy with Naira (Opay/Palmpay)\n🛡️ Escrow - Safe Trading\n\nRate: 1 ⭐ = ${CONFIG['RATE']}\nBonus: +{int(CONFIG['BONUS_RATE']*100)}% for {CONFIG['BONUS_MIN']}+\n\nYour Balance: ${u['balance']:.2f}\nReferrals: {u['referrals']}\n\n👇 Choose:"
     if update.message:
         await update.message.reply_text(text, reply_markup=main_menu(uid))
@@ -102,12 +102,11 @@ async def daily_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     u["daily_bonus"] = 1
     await update.message.reply_text("🎁 Daily Bonus Claimed!\nYou get +2% extra on your next Sell!\nCome back tomorrow for another bonus.")
 
-# ===== ADMIN PANEL =====
 async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     if not is_admin(uid):
-        await update.message.reply_text("❌ You are not admin."); return
-    # Auto price update on admin open
+        await update.message.reply_text("❌ You are not admin.")
+        return
     new_rate = auto_price_update()
     kb = [
         [InlineKeyboardButton(f"💰 Rate: ${CONFIG['RATE']} (Auto)", callback_data="admin_set_rate")],
@@ -123,7 +122,7 @@ async def admin_panel(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"🛠️ ADMIN PANEL\n\nRate auto-updated to ${new_rate}\nTotal Users: {len(users_db)}\nTotal Orders: {len(orders)}\n\nTap to edit:", reply_markup=InlineKeyboardMarkup(kb))
 
 async def show_sell_list(query):
-    text = f"🛒 Sell Stars ⭐\nRate: 1 ⭐ = ${CONFIG['RATE']}\nBonus: +{int(CONFIG['BONUS_RATE']*100)}% for {CONFIG['BONUS_MIN']}+"
+    text = "🛒 Sell Stars ⭐\nChoose amount to sell:"
     kb = [
         [InlineKeyboardButton("⭐ Sell 50 Stars", callback_data="sell_product_50")],
         [InlineKeyboardButton("⭐ Sell 100 Stars", callback_data="sell_product_100")],
@@ -132,27 +131,44 @@ async def show_sell_list(query):
         [InlineKeyboardButton("⭐ Sell 500 Stars", callback_data="sell_500")],
         [InlineKeyboardButton("⬅️ Back", callback_data="back")],
     ]
-    await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb), parse_mode="Markdown")
+    await query.edit_message_text(text, reply_markup=InlineKeyboardMarkup(kb))
 
-# ===== MAIN =====
+async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    if query.data == "menu" or query.data == "back":
+        uid = query.from_user.id
+        u = get_user(uid)
+        text = f"👋 Welcome to Ton/Gram Exchange ⭐🛒\n\nRate: 1 ⭐ = ${CONFIG['RATE']}\nYour Balance: ${u['balance']:.2f}\n\n👇 Choose:"
+        await query.edit_message_text(text, reply_markup=main_menu(uid))
+    elif query.data == "shop_sell":
+        await show_sell_list(query)
+    elif query.data == "daily":
+        uid = query.from_user.id
+        u = get_user(uid)
+        today = str(date.today())
+        if u.get("last_daily") == today:
+            await query.edit_message_text("❌ You already claimed today.", reply_markup=back_menu())
+        else:
+            u["last_daily"] = today
+            u["daily_bonus"] = 1
+            await query.edit_message_text("🎁 Daily Bonus Claimed! +2% on next Sell!", reply_markup=back_menu())
+    elif query.data == "vouches":
+        await query.edit_message_text(f"⭐ Vouches: {VOUCH_CHANNEL}\nTrusted by many users!", reply_markup=back_menu())
+    elif query.data == "support":
+        await query.edit_message_text("💬 Support: Message Admin for help.", reply_markup=back_menu())
+    else:
+        await query.edit_message_text("Coming soon! Tap Back.", reply_markup=back_menu())
+
 def main():
     if not BOT_TOKEN:
         print("BOT_TOKEN not set!")
         return
     app = ApplicationBuilder().token(BOT_TOKEN).build()
-    # Add handlers if they exist in file
-    try:
-        app.add_handler(CommandHandler("start", start))
-    except Exception as e:
-        print(f"start handler: {e}")
-    try:
-        app.add_handler(CommandHandler("admin", admin_panel))
-    except Exception as e:
-        print(f"admin handler: {e}")
-    try:
-        app.add_handler(CallbackQueryHandler(button_handler))
-    except Exception as e:
-        print(f"callback handler: {e}")
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("admin", admin_panel))
+    app.add_handler(CommandHandler("daily", daily_cmd))
+    app.add_handler(CallbackQueryHandler(button_handler))
     print("Bot started...")
     app.run_polling()
 
