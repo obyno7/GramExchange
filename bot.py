@@ -8,13 +8,15 @@ from dotenv import load_dotenv
 from telegram import (
     Update,
     InlineKeyboardButton,
-    InlineKeyboardMarkup
+    InlineKeyboardMarkup,
+    LabeledPrice
 )
 from telegram.ext import (
     ApplicationBuilder,
     CommandHandler,
     CallbackQueryHandler,
     MessageHandler,
+    PreCheckoutQueryHandler,
     ContextTypes,
     filters
 )
@@ -27,10 +29,23 @@ ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
 VOUCH_CHANNEL = os.getenv("VOUCH_CHANNEL", "@TonGramVouches")
 
+TON_RECEIVING_WALLET = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
+STARS_PER_USD = Decimal("55")
+
 PAYMENT_INFO = os.getenv(
     "PAYMENT_INSTRUCTIONS",
-    "Contact admin for payment instructions."
+    "Send the exact amount shown and submit your transaction reference."
 )
+
+def usd_to_telegram_stars(usd):
+    return int((Decimal(str(usd)) * STARS_PER_USD).quantize(Decimal("1"), rounding="ROUND_HALF_UP"))
+
+def payment_method_keyboard():
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("⭐ Pay with Telegram Stars", callback_data="paymethod:stars")],
+        [InlineKeyboardButton("💎 Pay with TON", callback_data="paymethod:ton")],
+        [InlineKeyboardButton("❌ Cancel", callback_data="back")]
+    ])
 
 RATE = Decimal("0.0111")
 BONUS = Decimal("0.03")
@@ -646,31 +661,21 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith("buy:"):
         quantity = int(data.split(":")[1])
-
         if quantity not in BUY_PACKAGES:
             await query.answer("Invalid package.", show_alert=True)
             return
-
-        price = BUY_PACKAGES[quantity]
-
-        oid = create_order(
-            uid,
-            "BUY_STARS",
-            f"{quantity} Telegram Stars",
-            str(price)
-        )
-
+        ctx.user_data["pending_purchase"] = {
+            "kind": "BUY_STARS",
+            "details": f"{quantity} Telegram Stars",
+            "amount": str(BUY_PACKAGES[quantity])
+        }
         await safe_edit(
             query,
-            f"⭐ BUY ORDER CREATED\n\n"
-            f"Quantity: {quantity} Stars\n"
-            f"Price: ${price}\n"
-            f"Order ID: #{oid}\n\n"
-            f"Payment instructions:\n{PAYMENT_INFO}\n\n"
-            "After payment, send your payment reference to the bot."
+            f"⭐ BUY {quantity} TELEGRAM STARS\n\n"
+            f"Price: ${BUY_PACKAGES[quantity]}\n\n"
+            "Choose how you want to pay:",
+            payment_method_keyboard()
         )
-
-        await notify_admin(ctx, oid)
         return
 
     # --------------------------------------
@@ -703,31 +708,90 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith("premium:"):
         period = data.split(":", 1)[1]
-
         if period not in PREMIUM_PACKAGES:
             await query.answer("Invalid subscription.", show_alert=True)
             return
-
-        price = PREMIUM_PACKAGES[period]
-
-        oid = create_order(
-            uid,
-            "PREMIUM",
-            f"Premium subscription: {period}",
-            str(price)
-        )
-
+        ctx.user_data["pending_purchase"] = {
+            "kind": "PREMIUM",
+            "details": f"Premium subscription: {period}",
+            "amount": str(PREMIUM_PACKAGES[period])
+        }
         await safe_edit(
             query,
-            f"💎 PREMIUM ORDER CREATED\n\n"
-            f"Plan: {period}\n"
-            f"Price: ${price}\n"
-            f"Order ID: #{oid}\n\n"
-            f"Payment instructions:\n{PAYMENT_INFO}\n\n"
-            "Send your payment reference after payment."
+            f"💎 PREMIUM — {period}\n\n"
+            f"Price: ${PREMIUM_PACKAGES[period]}\n\n"
+            "Choose how you want to pay:",
+            payment_method_keyboard()
         )
+        return
 
-        await notify_admin(ctx, oid)
+    # --------------------------------------
+    # BUY / PREMIUM PAYMENT METHOD
+    # --------------------------------------
+
+    if data.startswith("paymethod:"):
+        pending = ctx.user_data.get("pending_purchase")
+        if not pending:
+            await query.answer("Choose a package again.", show_alert=True)
+            return
+
+        method = data.split(":", 1)[1]
+        kind = pending["kind"]
+        details = pending["details"]
+        usd_price = Decimal(pending["amount"])
+
+        if method == "stars":
+            stars_amount = usd_to_telegram_stars(usd_price)
+            oid = create_order(uid, kind, details, str(usd_price))
+            with connect() as db:
+                db.execute(
+                    "UPDATE orders SET reference=? WHERE id=?",
+                    (f"PAYMENT:TELEGRAM_STARS:{stars_amount}", oid)
+                )
+            ctx.user_data.pop("pending_purchase", None)
+            payload = f"tgstars:{oid}:{stars_amount}"
+            title = "Telegram Stars" if kind == "BUY_STARS" else "Telegram Premium"
+            description = f"Payment for order #{oid}: {details}"
+            await ctx.bot.send_invoice(
+                chat_id=uid,
+                title=title,
+                description=description,
+                payload=payload,
+                provider_token="",
+                currency="XTR",
+                prices=[LabeledPrice(label=details, amount=stars_amount)],
+                need_name=False,
+                need_phone_number=False,
+                need_email=False,
+                need_shipping_address=False,
+                is_flexible=False
+            )
+            return
+
+        if method == "ton":
+            oid = create_order(uid, kind, details, str(usd_price))
+            ctx.user_data.pop("pending_purchase", None)
+            with connect() as db:
+                db.execute(
+                    "UPDATE orders SET reference='PAYMENT:TON:AWAITING_REFERENCE' WHERE id=?",
+                    (oid,)
+                )
+            await safe_edit(
+                query,
+                f"💎 TON PAYMENT — ORDER #{oid}\\n\\n"
+                f"Item: {details}\\n"
+                f"Price: ${usd_price} USD\\n\\n"
+                f"TON receiving wallet:\\n{TON_RECEIVING_WALLET}\\n\\n"
+                "Send the TON equivalent of the displayed USD price. "
+                "The TON amount/rate must be confirmed with support before sending. "
+                "After payment, tap the button below and submit your transaction hash. "
+                "Admin will verify it manually. Do not send a seed phrase or private key.",
+                reference_button(oid)
+            )
+            await notify_admin(ctx, oid)
+            return
+
+        await query.answer("Invalid payment method.", show_alert=True)
         return
 
     # --------------------------------------
@@ -1462,6 +1526,74 @@ async def broadcast_command(
 
 
 # ==========================================
+# TELEGRAM STARS PAYMENT VERIFICATION
+# ==========================================
+
+async def precheckout_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    query = update.pre_checkout_query
+    try:
+        parts = query.invoice_payload.split(":")
+        if len(parts) != 3 or parts[0] != "tgstars":
+            await query.answer(ok=False, error_message="Invalid payment order.")
+            return
+        oid = int(parts[1])
+        expected_amount = int(parts[2])
+        order = get_order(oid)
+        if (
+            not order
+            or order["user_id"] != query.from_user.id
+            or str(order["status"]).upper() != "PENDING"
+            or order["reference"] != f"PAYMENT:TELEGRAM_STARS:{expected_amount}"
+            or query.currency != "XTR"
+            or query.total_amount != expected_amount
+        ):
+            await query.answer(ok=False, error_message="This payment order is invalid or has expired.")
+            return
+        await query.answer(ok=True)
+    except Exception:
+        logging.exception("Pre-checkout validation failed")
+        await query.answer(ok=False, error_message="Could not validate this payment. Please contact support.")
+
+async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    payment = update.effective_message.successful_payment
+    user_id = update.effective_user.id
+    try:
+        parts = payment.invoice_payload.split(":")
+        if len(parts) != 3 or parts[0] != "tgstars":
+            await update.effective_message.reply_text("Payment received, but the order reference could not be matched. Contact support.")
+            return
+        oid = int(parts[1])
+        expected_amount = int(parts[2])
+        if payment.currency != "XTR" or payment.total_amount != expected_amount:
+            await update.effective_message.reply_text("Payment details do not match the order. Contact support.")
+            return
+        with connect() as db:
+            order = db.execute("SELECT * FROM orders WHERE id=?", (oid,)).fetchone()
+            if not order or order["user_id"] != user_id:
+                await update.effective_message.reply_text("Payment received, but the order could not be matched. Contact support.")
+                return
+            if str(order["status"]).upper() != "PENDING":
+                await update.effective_message.reply_text(f"Payment for order #{oid} was already recorded. Contact support if needed.")
+                return
+            if order["reference"] != f"PAYMENT:TELEGRAM_STARS:{expected_amount}":
+                await update.effective_message.reply_text("Payment reference mismatch. Contact support.")
+                return
+            db.execute(
+                "UPDATE orders SET reference=? WHERE id=?",
+                (f"TELEGRAM_STARS_PAID:{payment.telegram_payment_charge_id}", oid)
+            )
+        await update.effective_message.reply_text(
+            f"✅ TELEGRAM STARS PAYMENT RECEIVED\\n\\n"
+            f"Order: #{oid}\\n"
+            f"Paid: {payment.total_amount} Telegram Stars\\n\\n"
+            "Your payment is verified by Telegram. The admin will now process your order."
+        )
+        await notify_admin(ctx, oid)
+    except Exception:
+        logging.exception("Successful payment handling failed")
+        await update.effective_message.reply_text("Payment was received. Please contact support with your order details.")
+
+# ==========================================
 # ERROR HANDLER
 # ==========================================
 
@@ -1505,6 +1637,8 @@ def main():
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("broadcast", broadcast_command))
 
+    app.add_handler(PreCheckoutQueryHandler(precheckout_handler))
+    app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment_handler))
     app.add_handler(CallbackQueryHandler(button_handler))
 
     app.add_handler(
