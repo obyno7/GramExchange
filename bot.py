@@ -61,16 +61,19 @@ JOIN_REQUEST_TARGET_CHAT_IDS = {
     if value.strip().lstrip("-").isdigit()
 }
 VERIFICATION_CHANNELS = [
-    (-1003805174638, "https://t.me/+f2hvfkO2bAYwYWRk"),
-    (-1004386241997, "https://t.me/+Qt3rBcjY358zNzM0"),
+    (-1003805174638, "https://t.me/+Qt3rBcjY358zNzM0"),
+    (-1004386241997, "https://t.me/+f2hvfkO2bAYwYWRk"),
 ]
 DEFAULT_JOIN_VERIFICATION = (
     "🎉 Welcome to TON/GRAM Exchange!\n\n"
-    "To get approved, please follow these steps:\n"
-    "1️⃣ Open this bot and press START.\n"
-    "2️⃣ Join both official Telegram channels using the buttons below.\n"
-    "3️⃣ Return here and tap “Verify Membership”.\n\n"
-    "Your group request will be approved automatically after both channel memberships are confirmed."
+    "We're happy to have you here!\n\n"
+    "🚀 Step 1: Open this bot and press START to activate your account.\n\n"
+    "📢 Step 2: Join both official Telegram channels using the buttons below.\n\n"
+    "🔗 Channel 1: https://t.me/+Qt3rBcjY358zNzM0\n\n"
+    "🔗 Channel 2: https://t.me/+f2hvfkO2bAYwYWRk\n\n"
+    "✅ Step 3: Return to the bot and tap Verify Membership.\n\n"
+    "Your group join request will be approved automatically once both channel memberships are confirmed.\n\n"
+    "Welcome aboard! 🎉"
 )
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
@@ -222,6 +225,19 @@ def init_db():
         conn.execute(
             "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('join_request_verification_message', ?)",
             (DEFAULT_JOIN_VERIFICATION,)
+        )
+        # Replace the previous built-in verification text on existing databases,
+        # while preserving any message an admin has already customized.
+        conn.execute(
+            """UPDATE sell_settings SET value=? WHERE setting='join_request_verification_message'
+               AND value=?""",
+            (DEFAULT_JOIN_VERIFICATION,
+             "🎉 Welcome to TON/GRAM Exchange!\n\n"
+             "To get approved, please follow these steps:\n"
+             "1️⃣ Open this bot and press START.\n"
+             "2️⃣ Join both official Telegram channels using the buttons below.\n"
+             "3️⃣ Return here and tap “Verify Membership”.\n\n"
+             "Your group request will be approved automatically after both channel memberships are confirmed.")
         )
         conn.execute(
             "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('rate', ?)",
