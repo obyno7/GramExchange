@@ -1930,8 +1930,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
-    uid = user.id
     message = update.effective_message
+    # Channel posts and some service messages have no effective_user.
+    if user is None or message is None or not message.text:
+        return
+    uid = user.id
     text = message.text.strip()
 
     ensure_user(user)
@@ -2470,35 +2473,51 @@ async def error_handler(
 
 async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     request = update.chat_join_request
-    if not request or request.chat.id not in JOIN_REQUEST_TARGET_CHAT_IDS:
+    if not request:
+        return
+    if request.chat.id not in JOIN_REQUEST_TARGET_CHAT_IDS:
+        logging.warning(
+            "Ignoring join request for unconfigured chat %s",
+            request.chat.id
+        )
         return
 
     user = request.from_user
-    token = secrets.token_urlsafe(12)
-    with connect() as conn:
-        conn.execute(
-            "INSERT INTO join_verifications(token,user_id,target_chat_id,created,started,approved) "
-            "VALUES(?,?,?,?,0,0) ON CONFLICT(token) DO NOTHING",
-            (token, user.id, request.chat.id, datetime.utcnow().isoformat())
-        )
-
-    me = await ctx.bot.get_me()
-    start_link = f"https://t.me/{me.username}?start=verify_{token}"
-    keyboard = InlineKeyboardMarkup([
-        [InlineKeyboardButton("🚀 Open bot and press START", url=start_link)]
-    ])
+    logging.info(
+        "Received join request: chat_id=%s user_id=%s",
+        request.chat.id,
+        user.id
+    )
     try:
+        token = secrets.token_urlsafe(12)
+        with connect() as conn:
+            conn.execute(
+                "INSERT INTO join_verifications(token,user_id,target_chat_id,created,started,approved) "
+                "VALUES(?,?,?,?,1,0) ON CONFLICT(token) DO NOTHING",
+                (token, user.id, request.chat.id, datetime.utcnow().isoformat())
+            )
+
+        buttons = [
+            [InlineKeyboardButton("📢 Join Channel 1", url=VERIFICATION_CHANNELS[0][1])],
+            [InlineKeyboardButton("📢 Join Channel 2", url=VERIFICATION_CHANNELS[1][1])],
+            [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
+        ]
         await ctx.bot.send_message(
             chat_id=request.user_chat_id,
-            text=(
-                "🔐 JOIN REQUEST VERIFICATION\n\n"
-                "To complete your request to join " + (request.chat.title or "the group") +
-                ", open the bot and press START. Then join both required channels and tap Verify Membership."
-            ),
-            reply_markup=keyboard
+            text=get_join_verification_message(),
+            reply_markup=InlineKeyboardMarkup(buttons)
+        )
+        logging.info(
+            "Sent pre-approval verification message: chat_id=%s user_id=%s",
+            request.chat.id,
+            user.id
         )
     except Exception:
-        logging.exception("Could not send private join-request verification message to user %s", user.id)
+        logging.exception(
+            "Could not process or send pre-approval verification message: chat_id=%s user_id=%s",
+            request.chat.id,
+            user.id
+        )
 
 
 # ==========================================
