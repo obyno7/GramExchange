@@ -627,16 +627,16 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         wallet_address = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
         await safe_edit(
             query,
-            "💎 TON WALLET INFORMATION\\n"
-            "━━━━━━━━━━━━━━━━━━\\n\\n"
-            "Use this wallet for separate TON transfers only.\\n\\n"
-            "⚠️ IMPORTANT\\n"
+            "💎 TON WALLET INFORMATION\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            "Use this wallet for separate TON transfers only.\n\n"
+            "⚠️ IMPORTANT\n"
             "TON is NOT a payment method for buying Telegram Stars. "
             "For Stars orders, use ⭐ Pay with Telegram Stars. "
-            "Do not send TON for a Stars order.\\n\\n"
-            "💳 OFFICIAL TON WALLET ADDRESS\\n"
-            f"{wallet_address}\\n\\n"
-            "📋 Tap the button below to copy the wallet address.\\n"
+            "Do not send TON for a Stars order.\n\n"
+            "💳 OFFICIAL TON WALLET ADDRESS\n"
+            f"{wallet_address}\n\n"
+            "📋 Tap the button below to copy the wallet address.\n"
             "🔒 Before sending, double-check the address and make sure "
             "you are using the TON network.",
             InlineKeyboardMarkup([
