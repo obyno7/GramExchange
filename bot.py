@@ -21,6 +21,7 @@ from telegram.ext import (
     PreCheckoutQueryHandler,
     ContextTypes,
     ChatMemberHandler,
+    ChatJoinRequestHandler,
     filters
 )
 
@@ -49,9 +50,27 @@ JOIN_WELCOME_CHAT_IDS = {
 }
 
 DEFAULT_JOIN_WELCOME = (
-    "🎉 Welcome to TON/GRAM Exchange!\n\n"
+    "🎉 Welcome to TON/GRAM Exchange!\\n\\n"
     "We're glad to have you with us. You can now explore our updates, "
     "community and available services."
+)
+
+JOIN_REQUEST_TARGET_CHAT_IDS = {
+    int(value.strip())
+    for value in os.getenv("JOIN_REQUEST_TARGET_CHAT_IDS", "-1003205804449").split(",")
+    if value.strip().lstrip("-").isdigit()
+}
+VERIFICATION_CHANNELS = [
+    (-1003805174638, "https://t.me/+f2hvfkO2bAYwYWRk"),
+    (-1004386241997, "https://t.me/+Qt3rBcjY358zNzM0"),
+]
+DEFAULT_JOIN_VERIFICATION = (
+    "🎉 Welcome to TON/GRAM Exchange!\\n\\n"
+    "To get approved, please follow these steps:\\n"
+    "1️⃣ Open this bot and press START.\\n"
+    "2️⃣ Join both official Telegram channels using the buttons below.\\n"
+    "3️⃣ Return here and tap “Verify Membership”.\\n\\n"
+    "Your group request will be approved automatically after both channel memberships are confirmed."
 )
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
@@ -187,10 +206,22 @@ def init_db():
             created TEXT NOT NULL,
             used INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS join_verifications(
+            token TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            target_chat_id INTEGER NOT NULL,
+            created TEXT NOT NULL,
+            started INTEGER NOT NULL DEFAULT 0,
+            approved INTEGER NOT NULL DEFAULT 0
+        );
         """)
         conn.execute(
             "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('join_welcome_message', ?)",
             (DEFAULT_JOIN_WELCOME,)
+        )
+        conn.execute(
+            "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('join_request_verification_message', ?)",
+            (DEFAULT_JOIN_VERIFICATION,)
         )
         conn.execute(
             "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('rate', ?)",
@@ -258,6 +289,23 @@ def set_join_welcome_message(message):
     with connect() as conn:
         conn.execute(
             "INSERT INTO sell_settings(setting, value) VALUES('join_welcome_message', ?) "
+            "ON CONFLICT(setting) DO UPDATE SET value=excluded.value",
+            (message,)
+        )
+
+
+def get_join_verification_message():
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT value FROM sell_settings WHERE setting='join_request_verification_message'"
+        ).fetchone()
+    return row["value"] if row else DEFAULT_JOIN_VERIFICATION
+
+
+def set_join_verification_message(message):
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO sell_settings(setting, value) VALUES('join_request_verification_message', ?) "
             "ON CONFLICT(setting) DO UPDATE SET value=excluded.value",
             (message,)
         )
@@ -529,6 +577,31 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     ensure_user(tg_user)
 
+    # PRE-APPROVAL JOIN REQUEST VERIFICATION DEEP LINK
+    if ctx.args and ctx.args[0].startswith("verify_"):
+        token = ctx.args[0][7:]
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT user_id, target_chat_id, approved FROM join_verifications WHERE token=?",
+                (token,)
+            ).fetchone()
+            if row and int(row["user_id"]) == tg_user.id and not row["approved"]:
+                conn.execute("UPDATE join_verifications SET started=1 WHERE token=?", (token,))
+                buttons = [
+                    [InlineKeyboardButton("📢 Join Channel 1", url=VERIFICATION_CHANNELS[0][1])],
+                    [InlineKeyboardButton("📢 Join Channel 2", url=VERIFICATION_CHANNELS[1][1])],
+                    [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
+                ]
+                await update.message.reply_text(
+                    get_join_verification_message(),
+                    reply_markup=InlineKeyboardMarkup(buttons)
+                )
+                return
+            await update.message.reply_text(
+                "This verification link is invalid, expired, or already completed."
+            )
+            return
+
     # PRIVATE WELCOME LINK FOR AN APPROVED CHANNEL/GROUP MEMBER
     if ctx.args and ctx.args[0].startswith("welcome_"):
         token = ctx.args[0][8:]
@@ -658,6 +731,9 @@ async def admin_command(update, ctx):
 
         [
             InlineKeyboardButton("✉️ Join Welcome Message", callback_data="admin_join_welcome")
+        ],
+        [
+            InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")
         ],
 
         [
@@ -1335,7 +1411,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
             return
-        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("✉️ Join Welcome Message", callback_data="admin_join_welcome")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
+        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("✉️ Join Welcome Message", callback_data="admin_join_welcome")], [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
         await safe_edit(query, "🛠️ TON/GRAM EXCHANGE ADMIN PANEL", keyboard)
         return
 
@@ -1382,6 +1458,19 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await safe_edit(query, "⭐ Send the vouch text to add.")
         return
 
+    if data == "admin_join_verification":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "join_verification_edit"
+        await safe_edit(
+            query,
+            "🛡️ CURRENT JOIN REQUEST VERIFICATION MESSAGE\\n\\n"
+            + get_join_verification_message()
+            + "\\n\\nSend the replacement message now. This is sent privately to people who request to join the configured group, before approval. The channel buttons and verification button are added automatically."
+        )
+        return
+
     if data == "admin_join_welcome":
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
@@ -1394,6 +1483,56 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             + "\n\nSend the new message now. This message will be sent privately "
               "to approved members after they open the personal bot link and press Start."
         )
+        return
+
+    if data.startswith("join_verify:"):
+        token = data.split(":", 1)[1]
+        with connect() as db:
+            verification = db.execute(
+                "SELECT user_id,target_chat_id,approved FROM join_verifications WHERE token=?",
+                (token,)
+            ).fetchone()
+        if not verification or int(verification["user_id"]) != uid:
+            await query.answer("This verification request is invalid.", show_alert=True)
+            return
+        if verification["approved"]:
+            await query.answer("Your group request has already been approved.", show_alert=True)
+            return
+        missing = []
+        try:
+            for channel_id, _link in VERIFICATION_CHANNELS:
+                member = await ctx.bot.get_chat_member(channel_id, uid)
+                if member.status not in ("member", "administrator", "creator") and not (
+                    member.status == "restricted" and getattr(member, "is_member", False)
+                ):
+                    missing.append(channel_id)
+        except Exception:
+            logging.exception("Join request channel membership check failed")
+            await query.answer(
+                "I couldn't check channel membership. The bot must be an admin in both required channels.",
+                show_alert=True
+            )
+            return
+        if missing:
+            await query.answer("Join both required channels, then verify again.", show_alert=True)
+            return
+        try:
+            await ctx.bot.approve_chat_join_request(
+                chat_id=int(verification["target_chat_id"]),
+                user_id=uid
+            )
+            with connect() as db:
+                db.execute("UPDATE join_verifications SET approved=1 WHERE token=?", (token,))
+            await safe_edit(
+                query,
+                "✅ Membership verified! Your request has been approved. Welcome to TON/GRAM Exchange!"
+            )
+        except Exception:
+            logging.exception("Automatic join request approval failed")
+            await query.answer(
+                "Verification passed, but Telegram could not approve the request. Please contact an admin.",
+                show_alert=True
+            )
         return
 
     if data.startswith("task_verify:"):
@@ -1920,6 +2059,22 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await message.reply_text("Vouch added successfully.")
         return
 
+    if mode == "join_verification_edit":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        if not text.strip() or len(text) > 4000:
+            await message.reply_text("Please send a message between 1 and 4000 characters.")
+            return
+        set_join_verification_message(text.strip())
+        ctx.user_data.clear()
+        await message.reply_text(
+            "✅ Join request verification message updated. It is sent privately before approval.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]])
+        )
+        return
+
     if mode == "join_welcome_edit":
         if not is_admin(uid):
             ctx.user_data.clear()
@@ -2294,6 +2449,43 @@ async def error_handler(
 
 
 # ==========================================
+# PRIVATE PRE-APPROVAL JOIN REQUEST VERIFICATION
+# ==========================================
+
+async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    request = update.chat_join_request
+    if not request or request.chat.id not in JOIN_REQUEST_TARGET_CHAT_IDS:
+        return
+
+    user = request.from_user
+    token = secrets.token_urlsafe(12)
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO join_verifications(token,user_id,target_chat_id,created,started,approved) "
+            "VALUES(?,?,?,?,0,0) ON CONFLICT(token) DO NOTHING",
+            (token, user.id, request.chat.id, datetime.utcnow().isoformat())
+        )
+
+    me = await ctx.bot.get_me()
+    start_link = f"https://t.me/{me.username}?start=verify_{token}"
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("🚀 Open bot and press START", url=start_link)]
+    ])
+    try:
+        await ctx.bot.send_message(
+            chat_id=request.user_chat_id,
+            text=(
+                "🔐 JOIN REQUEST VERIFICATION\\n\\n"
+                "To complete your request to join " + (request.chat.title or "the group") +
+                ", open the bot and press START. Then join both required channels and tap Verify Membership."
+            ),
+            reply_markup=keyboard
+        )
+    except Exception:
+        logging.exception("Could not send private join-request verification message to user %s", user.id)
+
+
+# ==========================================
 # PRIVATE JOIN-APPROVAL WELCOME NOTIFICATIONS
 # ==========================================
 
@@ -2394,6 +2586,7 @@ def main():
     app.add_handler(CommandHandler("orders", orders_command))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("broadcast", broadcast_command))
+    app.add_handler(ChatJoinRequestHandler(join_request_handler))
     app.add_handler(ChatMemberHandler(approved_member_welcome, ChatMemberHandler.CHAT_MEMBER))
 
     app.add_handler(PreCheckoutQueryHandler(precheckout_handler))
