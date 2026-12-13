@@ -99,6 +99,11 @@ DB_FILE = os.getenv(
 
 logging.basicConfig(level=logging.INFO)
 
+# Telegram Bot API URLs contain the bot token. Suppress HTTP request logs
+# so tokens cannot be copied from Railway runtime logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
+
 
 # DATABASE
 
