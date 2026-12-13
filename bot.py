@@ -50,7 +50,7 @@ JOIN_WELCOME_CHAT_IDS = {
 }
 
 DEFAULT_JOIN_WELCOME = (
-    "🎉 Welcome to TON/GRAM Exchange!\\n\\n"
+    "🎉 Welcome to TON/GRAM Exchange!\n\n"
     "We're glad to have you with us. You can now explore our updates, "
     "community and available services."
 )
@@ -65,11 +65,11 @@ VERIFICATION_CHANNELS = [
     (-1004386241997, "https://t.me/+Qt3rBcjY358zNzM0"),
 ]
 DEFAULT_JOIN_VERIFICATION = (
-    "🎉 Welcome to TON/GRAM Exchange!\\n\\n"
-    "To get approved, please follow these steps:\\n"
-    "1️⃣ Open this bot and press START.\\n"
-    "2️⃣ Join both official Telegram channels using the buttons below.\\n"
-    "3️⃣ Return here and tap “Verify Membership”.\\n\\n"
+    "🎉 Welcome to TON/GRAM Exchange!\n\n"
+    "To get approved, please follow these steps:\n"
+    "1️⃣ Open this bot and press START.\n"
+    "2️⃣ Join both official Telegram channels using the buttons below.\n"
+    "3️⃣ Return here and tap “Verify Membership”.\n\n"
     "Your group request will be approved automatically after both channel memberships are confirmed."
 )
 
@@ -1120,15 +1120,15 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_edit(query, "Your escrow quote expired. Please start again.", back_menu())
             return
         oid = create_order(uid, "ESCROW",
-            (f"Role: {draft['role']}\\nDescription: {draft['description']}\\n"
-             f"Counterparty: {draft['counterparty']}\\nBase amount: ${draft['base']:.2f} USDT\\n"
-             f"Buyer fee: ${draft['buyer_fee']:.2f}\\nSeller fee: ${draft['seller_fee']:.2f}\\n"
-             f"Total platform fee: ${draft['total_fee']:.2f}\\nBuyer deposit: ${draft['buyer_deposit']:.2f}\\n"
-             f"Seller receives: ${draft['seller_receives']:.2f}\\nNetwork: TON"),
+            (f"Role: {draft['role']}\nDescription: {draft['description']}\n"
+             f"Counterparty: {draft['counterparty']}\nBase amount: ${draft['base']:.2f} USDT\n"
+             f"Buyer fee: ${draft['buyer_fee']:.2f}\nSeller fee: ${draft['seller_fee']:.2f}\n"
+             f"Total platform fee: ${draft['total_fee']:.2f}\nBuyer deposit: ${draft['buyer_deposit']:.2f}\n"
+             f"Seller receives: ${draft['seller_receives']:.2f}\nNetwork: TON"),
             str(draft["base"]))
         ctx.user_data.clear()
         await safe_edit(query,
-            f"✅ ESCROW REQUEST SUBMITTED\\n\\nReference: #{oid}\\n"
+            f"✅ ESCROW REQUEST SUBMITTED\n\nReference: #{oid}\n"
             "An admin will review the details and contact you with next steps. "
             "Do not send USDT until an admin confirms the instructions. "
             "Deposits and payouts are manually verified and handled by admins.", back_menu())
@@ -1465,9 +1465,9 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data["mode"] = "join_verification_edit"
         await safe_edit(
             query,
-            "🛡️ CURRENT JOIN REQUEST VERIFICATION MESSAGE\\n\\n"
+            "🛡️ CURRENT JOIN REQUEST VERIFICATION MESSAGE\n\n"
             + get_join_verification_message()
-            + "\\n\\nSend the replacement message now. This is sent privately to people who request to join the configured group, before approval. The channel buttons and verification button are added automatically."
+            + "\n\nSend the replacement message now. This is sent privately to people who request to join the configured group, before approval. The channel buttons and verification button are added automatically."
         )
         return
 
@@ -2229,10 +2229,10 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         }
         ctx.user_data["mode"] = "escrow_confirm"
         await message.reply_text(
-            "🧾 ESCROW FEE QUOTE\\n\\n"
-            f"Transaction value: ${base:.2f} USDT\\nBuyer fee: ${buyer_fee:.2f} (2.5% share)\\n"
-            f"Seller fee: ${seller_fee:.2f} (2.5% share)\\nTotal platform fee: ${total_fee:.2f}\\n\\n"
-            f"Buyer pays: ${buyer_deposit:.2f} USDT\\nSeller receives: ${seller_receives:.2f} USDT\\n\\n"
+            "🧾 ESCROW FEE QUOTE\n\n"
+            f"Transaction value: ${base:.2f} USDT\nBuyer fee: ${buyer_fee:.2f} (2.5% share)\n"
+            f"Seller fee: ${seller_fee:.2f} (2.5% share)\nTotal platform fee: ${total_fee:.2f}\n\n"
+            f"Buyer pays: ${buyer_deposit:.2f} USDT\nSeller receives: ${seller_receives:.2f} USDT\n\n"
             "The total fee is 5%, with a $1 minimum, split equally. This is a quote only. "
             "No funds are held by the bot. Admins manually verify deposits and handle payouts/refunds.",
             reply_markup=InlineKeyboardMarkup([
@@ -2475,7 +2475,7 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await ctx.bot.send_message(
             chat_id=request.user_chat_id,
             text=(
-                "🔐 JOIN REQUEST VERIFICATION\\n\\n"
+                "🔐 JOIN REQUEST VERIFICATION\n\n"
                 "To complete your request to join " + (request.chat.title or "the group") +
                 ", open the bot and press START. Then join both required channels and tap Verify Membership."
             ),
