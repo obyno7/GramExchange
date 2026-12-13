@@ -969,7 +969,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             )
             return
 
-        if order["status"] != "pending":
+        if str(order["status"]).upper() != "PENDING":
             await query.answer(
                 "This order is no longer pending.",
                 show_alert=True
@@ -991,14 +991,14 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # ADMIN: VIEW PENDING ORDERS
     # --------------------------------------
 
-    if data == "admin_orders":
+    if data in ("admin_orders", "admin_pending"):
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
             return
 
         with connect() as db:
             rows = db.execute(
-                "SELECT * FROM orders WHERE status='pending' "
+                "SELECT * FROM orders WHERE UPPER(status)='PENDING' "
                 "ORDER BY id DESC LIMIT 20"
             ).fetchall()
 
@@ -1105,7 +1105,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 await query.answer("Order not found.", show_alert=True)
                 return
 
-            if order["status"] != "pending":
+            if str(order["status"]).upper() != "PENDING":
                 await query.answer(
                     "This order has already been processed.",
                     show_alert=True
@@ -1162,7 +1162,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 await query.answer("Order not found.", show_alert=True)
                 return
 
-            if order["status"] != "pending":
+            if str(order["status"]).upper() != "PENDING":
                 await query.answer(
                     "This order has already been processed.",
                     show_alert=True
@@ -1316,7 +1316,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await message.reply_text("Order not found.")
             return
 
-        if order["status"] != "pending":
+        if str(order["status"]).upper() != "PENDING":
             ctx.user_data.clear()
             await message.reply_text(
                 "This order is no longer pending."
