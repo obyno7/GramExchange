@@ -123,7 +123,15 @@ def init_db():
             quantity INTEGER PRIMARY KEY,
             price TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS sell_settings(
+            setting TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        );
         """)
+        conn.execute(
+            "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('rate', ?)",
+            (str(RATE),)
+        )
         for quantity, price in get_buy_packages().items():
             conn.execute(
                 "INSERT OR IGNORE INTO buy_packages(quantity, price) VALUES(?, ?)",
@@ -149,6 +157,23 @@ def set_buy_package(quantity, price):
 def delete_buy_package(quantity):
     with connect() as conn:
         conn.execute("DELETE FROM buy_packages WHERE quantity=?", (int(quantity),))
+
+
+def get_sell_rate():
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT value FROM sell_settings WHERE setting='rate'"
+        ).fetchone()
+    return Decimal(row["value"]) if row else RATE
+
+
+def set_sell_rate(rate):
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO sell_settings(setting, value) VALUES('rate', ?) "
+            "ON CONFLICT(setting) DO UPDATE SET value=excluded.value",
+            (str(Decimal(str(rate)).quantize(Decimal("0.0001"))),)
+        )
 
 
 def ensure_user(u):
@@ -662,7 +687,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             query,
             "⭐ SELL YOUR TELEGRAM STARS\n\n"
             "Enter the number of Telegram Stars you want to sell.\n\n"
-            f"Rate: ${RATE} per Star\n"
+            f"Rate: ${get_sell_rate()} per Star\n"
             f"Bonus: {BONUS * 100}% for orders of {BONUS_MIN} Stars or more.\n\n"
             "Send only the amount as a number."
         )
@@ -702,7 +727,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if data == "buy_menu":
         buttons = []
 
-        for quantity, price in BUY_PACKAGES.items():
+        for quantity, price in get_buy_packages().items():
             buttons.append([
                 InlineKeyboardButton(
                     f"⭐ {quantity} Stars — ${price}",
@@ -1116,10 +1141,35 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await query.answer("Admin access only.", show_alert=True)
             return
         packages = get_buy_packages()
-        message = "💰 STARS PACKAGE PRICES\\n\\n" + "".join(f"⭐ {q} Stars — ${p}\\n" for q, p in packages.items())
-        buttons = [[InlineKeyboardButton(f"✏️ Edit {q} Stars", callback_data=f"price_edit:{q}"), InlineKeyboardButton("🗑️", callback_data=f"price_delete:{q}")] for q in packages]
-        buttons += [[InlineKeyboardButton("➕ Add package", callback_data="price_add")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]
+        message = (
+            "💰 STARS PRICE MANAGEMENT\\n\\n"
+            "🛒 BUY STARS — CUSTOMER PRICES\\n"
+            "Each package has its own editable price.\\n\\n"
+            + "".join(f"⭐ {q} Stars  |  ${p} USD\\n" for q, p in packages.items())
+            + f"\\n💵 SELL STARS — PAYOUT RATE\\n${get_sell_rate()} USD per Star"
+        )
+        buttons = [
+            [InlineKeyboardButton(f"✏️ Edit BUY {q} Stars — ${p}", callback_data=f"price_edit:{q}"),
+             InlineKeyboardButton("🗑️", callback_data=f"price_delete:{q}")]
+            for q, p in packages.items()
+        ]
+        buttons += [
+            [InlineKeyboardButton("➕ Add BUY package", callback_data="price_add")],
+            [InlineKeyboardButton(f"✏️ Edit SELL rate — ${get_sell_rate()} / Star", callback_data="sell_rate_edit")],
+            [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
+        ]
         await safe_edit(query, message, InlineKeyboardMarkup(buttons))
+        return
+
+    if data == "sell_rate_edit":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "sell_rate_edit"
+        await safe_edit(
+            query,
+            f"💵 EDIT SELL STARS RATE\\n\\nCurrent rate: ${get_sell_rate()} per Star.\\nSend the new USD payout rate per Star (example: 0.0111)."
+        )
         return
 
     if data.startswith("price_edit:"):
@@ -1147,9 +1197,8 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         delete_buy_package(quantity)
         await query.answer("Package deleted.")
         packages = get_buy_packages()
-        message = "💰 STARS PACKAGE PRICES\\n\\n" + "".join(f"⭐ {q} Stars — ${p}\\n" for q, p in packages.items())
-        buttons = [[InlineKeyboardButton(f"✏️ Edit {q} Stars", callback_data=f"price_edit:{q}"), InlineKeyboardButton("🗑️", callback_data=f"price_delete:{q}")] for q in packages]
-        buttons += [[InlineKeyboardButton("➕ Add package", callback_data="price_add")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]
+        message = "Package deleted.\\n\\nOpen Manage Prices to view the updated BUY and SELL prices."
+        buttons = [[InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]
         await safe_edit(query, message, InlineKeyboardMarkup(buttons))
         return
 
@@ -1402,6 +1451,26 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     mode = ctx.user_data.get("mode")
 
+    if mode == "sell_rate_edit":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        try:
+            rate = Decimal(text.strip())
+            if rate <= 0 or rate > Decimal("100"):
+                raise ValueError
+        except Exception:
+            await message.reply_text("Invalid rate. Send a positive USD amount per Star, for example: 0.0111")
+            return
+        set_sell_rate(rate)
+        ctx.user_data.clear()
+        await message.reply_text(
+            f"Saved: SELL Stars payout rate is now ${get_sell_rate()} USD per Star.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("💰 Manage BUY & SELL Prices", callback_data="admin_prices")]])
+        )
+        return
+
     if mode in ("price_edit", "price_add"):
         if not is_admin(uid):
             ctx.user_data.clear()
@@ -1453,7 +1522,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
 
         bonus = BONUS if quantity >= BONUS_MIN else Decimal("0")
-        amount = Decimal(quantity) * RATE
+        amount = Decimal(quantity) * get_sell_rate()
         amount += amount * bonus
 
         ctx.user_data["sell_quantity"] = quantity
