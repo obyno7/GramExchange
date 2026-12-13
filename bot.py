@@ -118,7 +118,37 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             body TEXT
         );
+
+        CREATE TABLE IF NOT EXISTS buy_packages(
+            quantity INTEGER PRIMARY KEY,
+            price TEXT NOT NULL
+        );
         """)
+        for quantity, price in get_buy_packages().items():
+            conn.execute(
+                "INSERT OR IGNORE INTO buy_packages(quantity, price) VALUES(?, ?)",
+                (quantity, str(price))
+            )
+
+
+def get_buy_packages():
+    with connect() as conn:
+        rows = conn.execute("SELECT quantity, price FROM buy_packages ORDER BY quantity").fetchall()
+    return {int(row["quantity"]): Decimal(row["price"]) for row in rows}
+
+
+def set_buy_package(quantity, price):
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO buy_packages(quantity, price) VALUES(?, ?) "
+            "ON CONFLICT(quantity) DO UPDATE SET price=excluded.price",
+            (int(quantity), str(Decimal(str(price)).quantize(Decimal("0.01"))))
+        )
+
+
+def delete_buy_package(quantity):
+    with connect() as conn:
+        conn.execute("DELETE FROM buy_packages WHERE quantity=?", (int(quantity),))
 
 
 def ensure_user(u):
@@ -480,6 +510,13 @@ async def admin_command(update, ctx):
 
         [
             InlineKeyboardButton(
+                "💰 Manage Prices",
+                callback_data="admin_prices"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
                 "📊 Statistics",
                 callback_data="admin_stats"
             )
@@ -615,6 +652,40 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         )
         return
 
+    if mode in ("price_edit", "price_add"):
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        try:
+            if mode == "price_edit":
+                quantity = int(ctx.user_data.get("price_quantity", 0))
+                price = Decimal(text)
+            else:
+                parts = text.split()
+                if len(parts) != 2:
+                    raise ValueError
+                quantity, price = int(parts[0]), Decimal(parts[1])
+            if quantity <= 0 or price <= 0:
+                raise ValueError
+            set_buy_package(quantity, price)
+        except Exception:
+            await message.reply_text("Invalid input. For an edit, send a USD price like 2.50. For a new package, send quantity and price like 200 3.46.")
+            return
+        ctx.user_data.clear()
+        await message.reply_text(f"Saved: {quantity} Stars = ${price.quantize(Decimal('0.01'))} USD. This is stored in the database.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")]]))
+        return
+
+    if mode == "add_vouch":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        with connect() as db:
+            db.execute("INSERT INTO vouches(body) VALUES(?)", (text,))
+        ctx.user_data.clear()
+        await message.reply_text("Vouch added successfully.")
+        return
     # --------------------------------------
     # SELL STARS
     # --------------------------------------
@@ -709,18 +780,19 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith("buy:"):
         quantity = int(data.split(":")[1])
-        if quantity not in BUY_PACKAGES:
+        packages = get_buy_packages()
+        if quantity not in packages:
             await query.answer("Invalid package.", show_alert=True)
             return
         ctx.user_data["pending_purchase"] = {
             "kind": "BUY_STARS",
             "details": f"{quantity} Telegram Stars",
-            "amount": str(BUY_PACKAGES[quantity])
+            "amount": str(packages[quantity])
         }
         await safe_edit(
             query,
             f"⭐ BUY {quantity} TELEGRAM STARS\n\n"
-            f"Price: ${BUY_PACKAGES[quantity]}\n\n"
+            f"Price: ${packages[quantity]}\n\n"
             "Choose how you want to pay:",
             payment_method_keyboard()
         )
@@ -1072,6 +1144,83 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         )
         return
 
+    # ADMIN PRICE MANAGEMENT
+    if data == "admin_prices":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        packages = get_buy_packages()
+        message = "💰 STARS PACKAGE PRICES\\n\\n" + "".join(f"⭐ {q} Stars — ${p}\\n" for q, p in packages.items())
+        buttons = [[InlineKeyboardButton(f"✏️ Edit {q} Stars", callback_data=f"price_edit:{q}"), InlineKeyboardButton("🗑️", callback_data=f"price_delete:{q}")] for q in packages]
+        buttons += [[InlineKeyboardButton("➕ Add package", callback_data="price_add")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]
+        await safe_edit(query, message, InlineKeyboardMarkup(buttons))
+        return
+
+    if data.startswith("price_edit:"):
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "price_edit"
+        ctx.user_data["price_quantity"] = int(data.split(":")[1])
+        await safe_edit(query, "Send the new USD price for this package (example: 2.50).")
+        return
+
+    if data == "price_add":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "price_add"
+        await safe_edit(query, "Send package quantity and USD price separated by a space. Example: 200 3.46")
+        return
+
+    if data.startswith("price_delete:"):
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        quantity = int(data.split(":")[1])
+        delete_buy_package(quantity)
+        await query.answer("Package deleted.")
+        packages = get_buy_packages()
+        message = "💰 STARS PACKAGE PRICES\\n\\n" + "".join(f"⭐ {q} Stars — ${p}\\n" for q, p in packages.items())
+        buttons = [[InlineKeyboardButton(f"✏️ Edit {q} Stars", callback_data=f"price_edit:{q}"), InlineKeyboardButton("🗑️", callback_data=f"price_delete:{q}")] for q in packages]
+        buttons += [[InlineKeyboardButton("➕ Add package", callback_data="price_add")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]
+        await safe_edit(query, message, InlineKeyboardMarkup(buttons))
+        return
+
+    if data == "admin_home":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
+        await safe_edit(query, "🛠️ TON/GRAM EXCHANGE ADMIN PANEL", keyboard)
+        return
+
+    if data == "admin_stats":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        with connect() as db:
+            users = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            orders = db.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
+            pending = db.execute("SELECT COUNT(*) FROM orders WHERE UPPER(status)='PENDING'").fetchone()[0]
+        await safe_edit(query, f"📊 BOT STATISTICS\\n\\nUsers: {users}\\nTotal orders: {orders}\\nPending orders: {pending}", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
+        return
+
+    if data == "admin_broadcast":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "broadcast"
+        await safe_edit(query, "📢 Send the message you want to broadcast to all bot users.")
+        return
+
+    if data == "admin_vouch":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "add_vouch"
+        await safe_edit(query, "⭐ Send the vouch text to add.")
+        return
     # --------------------------------------
     # ADMIN: VIEW PENDING ORDERS
     # --------------------------------------
