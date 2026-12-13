@@ -72,13 +72,11 @@ VERIFICATION_CHANNELS = [
 ]
 DEFAULT_JOIN_VERIFICATION = (
     "🎉 Welcome to TON/GRAM Exchange!\n\n"
-    "🤖 Discover the features and services available through our official bot.\n\n"
-    "🚀 Tap START below to open the bot and get started.\n\n"
-    "📢 To complete verification, join both official Telegram channels:\n\n"
-    "🔗 Channel 1: https://t.me/+Qt3rBcjY358zNzM0\n"
-    "🔗 Channel 2: https://t.me/+f2hvfkO2bAYwYWRk\n\n"
-    "✅ After joining both channels, return and tap Verify Membership.\n\n"
-    "Your join request will be approved automatically after your memberships are confirmed."
+    "🚀 Your gateway to TON/GRAM Exchange services!\n\n"
+    "🤖 Start our official bot to explore its features and enjoy the services available to members.\n\n"
+    "👇 Tap START below to activate your bot experience.\n\n"
+    "💎 TON/GRAM Exchange — Your trusted exchange companion!\n\n"
+    "📢 Official channel: https://t.me/+Qt3rBcjY358zNzM0"
 )
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
@@ -231,8 +229,21 @@ def init_db():
             "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('join_request_verification_message', ?)",
             (DEFAULT_JOIN_VERIFICATION,)
         )
-        # Replace the previous built-in verification text on existing databases,
+        # Update the previous built-in default to the latest approved message,
         # while preserving any message an admin has already customized.
+        conn.execute(
+            """UPDATE sell_settings SET value=? WHERE setting='join_request_verification_message'
+               AND value=?""",
+            (DEFAULT_JOIN_VERIFICATION,
+             "🎉 Welcome to TON/GRAM Exchange!\\n\\n"
+             "🤖 Discover the features and services available through our official bot.\\n\\n"
+             "🚀 Tap START below to open the bot and get started.\\n\\n"
+             "📢 To complete verification, join both official Telegram channels:\\n\\n"
+             "🔗 Channel 1: https://t.me/+Qt3rBcjY358zNzM0\\n"
+             "🔗 Channel 2: https://t.me/+f2hvfkO2bAYwYWRk\\n\\n"
+             "✅ After joining both channels, return and tap Verify Membership.\\n\\n"
+             "Your join request will be approved automatically after your memberships are confirmed.")
+        )
         conn.execute(
             """UPDATE sell_settings SET value=? WHERE setting='join_request_verification_message'
                AND value=?""",
