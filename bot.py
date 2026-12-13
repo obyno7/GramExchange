@@ -707,7 +707,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"{wallet_address}\n\n"
             "📋 Tap the button below to copy the wallet address.\n"
             "🔒 Before sending, double-check the address and make sure "
-            "you are using the TON network.\\n\\n"
+            "you are using the TON network.\n\n"
             "⚡ TON network transactions are confirmed automatically on-chain "
             "once processed by the network.",
             InlineKeyboardMarkup([
@@ -1142,11 +1142,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         packages = get_buy_packages()
         message = (
-            "💰 STARS PRICE MANAGEMENT\\n\\n"
-            "🛒 BUY STARS — CUSTOMER PRICES\\n"
-            "Each package has its own editable price.\\n\\n"
-            + "".join(f"⭐ {q} Stars  |  ${p} USD\\n" for q, p in packages.items())
-            + f"\\n💵 SELL STARS — PAYOUT RATE\\n${get_sell_rate()} USD per Star"
+            "💰 STARS PRICE MANAGEMENT\n\n"
+            "🛒 BUY STARS — CUSTOMER PRICES\n"
+            "Each package has its own editable price.\n\n"
+            + "".join(f"⭐ {q} Stars  |  ${p} USD\n" for q, p in packages.items())
+            + f"\n💵 SELL STARS — PAYOUT RATE\n${get_sell_rate()} USD per Star"
         )
         buttons = [
             [InlineKeyboardButton(f"✏️ Edit BUY {q} Stars — ${p}", callback_data=f"price_edit:{q}"),
@@ -1168,7 +1168,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data["mode"] = "sell_rate_edit"
         await safe_edit(
             query,
-            f"💵 EDIT SELL STARS RATE\\n\\nCurrent rate: ${get_sell_rate()} per Star.\\nSend the new USD payout rate per Star (example: 0.0111)."
+            f"💵 EDIT SELL STARS RATE\n\nCurrent rate: ${get_sell_rate()} per Star.\nSend the new USD payout rate per Star (example: 0.0111)."
         )
         return
 
@@ -1197,7 +1197,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         delete_buy_package(quantity)
         await query.answer("Package deleted.")
         packages = get_buy_packages()
-        message = "Package deleted.\\n\\nOpen Manage Prices to view the updated BUY and SELL prices."
+        message = "Package deleted.\n\nOpen Manage Prices to view the updated BUY and SELL prices."
         buttons = [[InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]
         await safe_edit(query, message, InlineKeyboardMarkup(buttons))
         return
@@ -1218,7 +1218,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             users = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
             orders = db.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
             pending = db.execute("SELECT COUNT(*) FROM orders WHERE UPPER(status)='PENDING'").fetchone()[0]
-        await safe_edit(query, f"📊 BOT STATISTICS\\n\\nUsers: {users}\\nTotal orders: {orders}\\nPending orders: {pending}", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
+        await safe_edit(query, f"📊 BOT STATISTICS\n\nUsers: {users}\nTotal orders: {orders}\nPending orders: {pending}", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
         return
 
     if data == "admin_broadcast":
@@ -1563,8 +1563,8 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
 
         details = (
-            f"{quantity} Telegram Stars\\n"
-            f"Payout method: USDT (TON Network)\\n"
+            f"{quantity} Telegram Stars\n"
+            f"Payout method: USDT (TON Network)\n"
             f"USDT wallet: {wallet}"
         )
         stars_amount = int(quantity)
@@ -1577,11 +1577,11 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.clear()
 
         await message.reply_text(
-            f"💫 SELL STARS — PAYMENT REQUIRED\\n\\n"
-            f"Order: #{oid}\\n"
-            f"Stars to send: {stars_amount} Telegram Stars\\n"
-            f"Estimated payout: ${amount} USDT\\n"
-            f"USDT wallet: {wallet}\\n\\n"
+            f"💫 SELL STARS — PAYMENT REQUIRED\n\n"
+            f"Order: #{oid}\n"
+            f"Stars to send: {stars_amount} Telegram Stars\n"
+            f"Estimated payout: ${amount} USDT\n"
+            f"USDT wallet: {wallet}\n\n"
             "Pay the Telegram Stars invoice below. Your order will reach the admin only after Telegram confirms payment. The admin will then send your USDT manually."
         )
         await ctx.bot.send_invoice(
@@ -1820,9 +1820,9 @@ async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_T
                 (f"{paid_prefix}:{payment.telegram_payment_charge_id}", oid)
             )
         await update.effective_message.reply_text(
-            f"✅ TELEGRAM STARS PAYMENT RECEIVED\\n\\n"
-            f"Order: #{oid}\\n"
-            f"Paid: {payment.total_amount} Telegram Stars\\n\\n"
+            f"✅ TELEGRAM STARS PAYMENT RECEIVED\n\n"
+            f"Order: #{oid}\n"
+            f"Paid: {payment.total_amount} Telegram Stars\n\n"
             "Your payment is verified by Telegram. The admin will now process your order."
         )
         await notify_admin(ctx, oid)
