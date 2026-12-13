@@ -130,7 +130,8 @@ def init_db():
             "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('rate', ?)",
             (str(RATE),)
         )
-        for quantity, price in get_buy_packages().items():
+        # Seed the default customer packages when the database is first created.
+        for quantity, price in BUY_PACKAGES.items():
             conn.execute(
                 "INSERT OR IGNORE INTO buy_packages(quantity, price) VALUES(?, ?)",
                 (quantity, str(price))
