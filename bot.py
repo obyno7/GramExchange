@@ -50,6 +50,7 @@ def usd_to_telegram_stars(usd):
 def payment_method_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("⭐ Pay with Telegram Stars", callback_data="paymethod:stars")],
+        [InlineKeyboardButton("💎 TON/GRAM Wallet", callback_data="buy_ton_wallet")],
         [InlineKeyboardButton("❌ Cancel", callback_data="back")]
     ])
 
@@ -729,8 +730,8 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             query,
             "🛒 BUY TELEGRAM STARS\n\n"
             "Choose a package below.\n"
-            "Pay securely with Telegram Stars. Payment is verified automatically by Telegram, "
-            "and the admin will process your order.",
+            "Payment and delivery are handled manually by the admin. "
+            "Choose Telegram Stars or the TON/GRAM wallet after selecting a package.",
             InlineKeyboardMarkup(buttons)
         )
         return
