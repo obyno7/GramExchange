@@ -310,10 +310,8 @@ def main_menu():
                 "👥 Referral",
                 callback_data="referral"
             ),
-            InlineKeyboardButton(
-                "📋 Tasks",
-                callback_data="tasks"
-            )
+            InlineKeyboardButton("📋 Tasks", callback_data="tasks"),
+            InlineKeyboardButton("💵 Task Rewards", callback_data="rewards_dashboard")
         ],
 
         [
@@ -586,10 +584,10 @@ async def admin_command(update, ctx):
         ],
 
         [
-            InlineKeyboardButton(
-                "📋 Manage Tasks",
-                callback_data="admin_tasks"
-            )
+            InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")
+        ],
+        [
+            InlineKeyboardButton("💸 Task Withdrawals", callback_data="admin_task_withdrawals")
         ],
 
         [
@@ -1347,6 +1345,83 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await safe_edit(query, "TASK COMPLETED. $0.50 USDT has been added to your task rewards balance.", InlineKeyboardMarkup([[InlineKeyboardButton("View Rewards", callback_data="rewards_dashboard")], [InlineKeyboardButton("Back to Tasks", callback_data="tasks")]]))
         return
 
+    if data == "rewards_dashboard":
+        with connect() as db:
+            row = db.execute("SELECT balance,earned_total FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
+            count = db.execute("SELECT COUNT(*) AS n FROM task_claims WHERE user_id=?", (uid,)).fetchone()["n"]
+            history = db.execute("SELECT id,amount,status FROM task_withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 5", (uid,)).fetchall()
+        balance = Decimal(row["balance"]) if row else Decimal("0.00")
+        earned = Decimal(row["earned_total"]) if row else Decimal("0.00")
+        msg = "💵 TASK REWARDS\n\nAvailable: $" + format(balance, ".2f") + " USDT\nTotal earned: $" + format(earned, ".2f") + " USDT\nCompleted joins: " + str(count) + "\nMinimum withdrawal: $5.00 USDT"
+        if balance < Decimal("5.00"):
+            msg += "\n\nYou need $" + format(Decimal("5.00")-balance, ".2f") + " more to withdraw."
+        if history:
+            msg += "\n\nRecent withdrawals:\n" + "\n".join("#" + str(h["id"]) + " — $" + format(Decimal(h["amount"]), ".2f") + " — " + h["status"] for h in history)
+        buttons = []
+        if balance >= Decimal("5.00"):
+            buttons.append([InlineKeyboardButton("💸 Request Withdrawal", callback_data="task_withdraw_request")])
+        buttons.extend([[InlineKeyboardButton("📋 View Tasks", callback_data="tasks")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="back")]])
+        await safe_edit(query, msg, InlineKeyboardMarkup(buttons))
+        return
+
+    if data == "task_withdraw_request":
+        with connect() as db:
+            row = db.execute("SELECT balance FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
+        balance = Decimal(row["balance"]) if row else Decimal("0.00")
+        if balance < Decimal("5.00"):
+            await query.answer("Minimum withdrawal is $5.00 USDT.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "task_withdraw_wallet"
+        await safe_edit(query, "Send your USDT wallet address and network name. Your request will be reviewed and paid manually by an admin.")
+        return
+
+    if data == "admin_task_withdrawals":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        with connect() as db:
+            rows = db.execute("SELECT * FROM task_withdrawals WHERE status='PENDING' ORDER BY id").fetchall()
+        if not rows:
+            await safe_edit(query, "No pending task withdrawals.", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
+            return
+        msg = "💸 PENDING TASK WITHDRAWALS\n\n"
+        buttons = []
+        for w in rows:
+            msg += "Request #" + str(w["id"]) + "\nUser: " + str(w["user_id"]) + "\nAmount: $" + format(Decimal(w["amount"]), ".2f") + " USDT\nWallet/network: " + w["wallet"] + "\n\n"
+            buttons.append([InlineKeyboardButton("Mark #" + str(w["id"]) + " Paid", callback_data="task_withdraw_paid:" + str(w["id"])), InlineKeyboardButton("Reject", callback_data="task_withdraw_reject:" + str(w["id"]))])
+        buttons.append([InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")])
+        await safe_edit(query, msg, InlineKeyboardMarkup(buttons))
+        return
+
+    if data.startswith(("task_withdraw_paid:", "task_withdraw_reject:")):
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        action, raw_id = data.split(":", 1)
+        try:
+            wid = int(raw_id)
+        except ValueError:
+            await query.answer("Invalid request.", show_alert=True)
+            return
+        with connect() as db:
+            w = db.execute("SELECT * FROM task_withdrawals WHERE id=?", (wid,)).fetchone()
+            if not w or w["status"] != "PENDING":
+                await query.answer("Already processed or not found.", show_alert=True)
+                return
+            if action == "task_withdraw_paid":
+                db.execute("UPDATE task_withdrawals SET status='PAID',paid_at=? WHERE id=?", (datetime.utcnow().isoformat(),wid))
+            else:
+                db.execute("UPDATE task_withdrawals SET status='REJECTED' WHERE id=?", (wid,))
+                db.execute("UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+?) WHERE user_id=?", (w["amount"],w["user_id"]))
+        try:
+            note = "Your USDT payout was marked as paid by the admin." if action == "task_withdraw_paid" else "Your withdrawal was rejected and the amount was returned to your rewards balance."
+            await ctx.bot.send_message(w["user_id"], "Task withdrawal #" + str(wid) + ": " + note)
+        except Exception:
+            pass
+        await query.answer("Withdrawal updated.")
+        await safe_edit(query, "Withdrawal #" + str(wid) + " updated.", InlineKeyboardMarkup([[InlineKeyboardButton("Refresh", callback_data="admin_task_withdrawals")], [InlineKeyboardButton("Admin Panel", callback_data="admin_home")]]))
+        return
+
     if data == "admin_tasks":
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
@@ -1699,6 +1774,31 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"✅ TASK ADDED\n\nTitle: {title}\nLink: {link}\n\nUsers can now see this task in the Tasks button.",
             reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")]])
         )
+        return
+
+    if mode == "task_withdraw_wallet":
+        wallet = text.strip()
+        if len(wallet) < 20 or len(wallet) > 180:
+            await message.reply_text("Please send a valid wallet address and include its network.")
+            return
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT balance FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
+            balance = Decimal(row["balance"]) if row else Decimal("0.00")
+            if balance < Decimal("5.00"):
+                ctx.user_data.clear()
+                await message.reply_text("Your task rewards balance is below the $5 minimum.")
+                return
+            db.execute("UPDATE task_rewards SET balance='0.00' WHERE user_id=?", (uid,))
+            cur = db.execute("INSERT INTO task_withdrawals(user_id,amount,wallet,status,created) VALUES(?,?,?,'PENDING',?)", (uid,str(balance.quantize(Decimal("0.01"))),wallet,datetime.utcnow().isoformat()))
+            wid = cur.lastrowid
+        ctx.user_data.clear()
+        await message.reply_text("Withdrawal request #" + str(wid) + " submitted for $" + format(balance, ".2f") + " USDT. Admin will review and pay manually.")
+        for admin_id in ADMIN_IDS:
+            try:
+                await ctx.bot.send_message(admin_id, "New task withdrawal #" + str(wid) + "\nUser: " + str(uid) + "\nAmount: $" + format(balance, ".2f") + " USDT\nWallet/network: " + wallet, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Mark Paid", callback_data="task_withdraw_paid:" + str(wid)), InlineKeyboardButton("Reject", callback_data="task_withdraw_reject:" + str(wid))]]))
+            except Exception:
+                logging.exception("Could not notify admin about task withdrawal")
         return
 
     if mode == "add_vouch":
