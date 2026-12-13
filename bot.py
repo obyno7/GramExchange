@@ -43,7 +43,7 @@ def usd_to_telegram_stars(usd):
 def payment_method_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("⭐ Pay with Telegram Stars", callback_data="paymethod:stars")],
-        [InlineKeyboardButton("💎 TON Wallet (separate transfers)", callback_data="buy_ton_wallet")],
+        [InlineKeyboardButton("💎 TON/GRAM Wallet (separate transfers)", callback_data="buy_ton_wallet")],
         [InlineKeyboardButton("❌ Cancel", callback_data="back")]
     ])
 
@@ -627,14 +627,14 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         wallet_address = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
         await safe_edit(
             query,
-            "💎 TON WALLET INFORMATION\n"
+            "💎 TON/GRAM WALLET INFORMATION\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
             "Use this wallet for separate TON transfers only.\n\n"
             "⚠️ IMPORTANT\n"
             "TON is NOT a payment method for buying Telegram Stars. "
             "For Stars orders, use ⭐ Pay with Telegram Stars. "
             "Do not send TON for a Stars order.\n\n"
-            "💳 OFFICIAL TON WALLET ADDRESS\n"
+            "💳 OFFICIAL TON/GRAM WALLET ADDRESS\n"
             f"{wallet_address}\n\n"
             "📋 Tap the button below to copy the wallet address.\n"
             "🔒 Before sending, double-check the address and make sure "
@@ -689,7 +689,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "❓ CAN'T PAY WITH TELEGRAM STARS?\n\n"
             "Telegram Stars purchases in this bot must be paid using Telegram Stars. "
             "Please contact support if Telegram Stars payment is unavailable.\n\n"
-            "💎 TON wallet (separate transfers only):\n"
+            "💎 TON/GRAM wallet (separate transfers only):\n"
             f"{wallet_address}\n\n"
             "⚠️ This TON wallet is NOT an alternative payment method for buying Telegram Stars. "
             "Do not send TON for a Stars order.",
