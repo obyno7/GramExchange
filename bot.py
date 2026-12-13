@@ -1764,16 +1764,33 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ctx.user_data.clear()
             await message.reply_text("Task setup expired. Please start again from /admin.")
             return
+        ctx.user_data["task_link"] = link
+        ctx.user_data["mode"] = "task_add_chat_id"
+        await message.reply_text("Now send the private channel's numeric ID (usually starts with -100). The bot must be an administrator in that channel.")
+        return
+
+    if mode == "task_add_chat_id":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        try:
+            chat_id = int(text)
+            if chat_id >= 0:
+                raise ValueError
+        except ValueError:
+            await message.reply_text("Invalid channel ID. Send a negative numeric ID such as -1001234567890.")
+            return
+        title = ctx.user_data.get("task_title")
+        link = ctx.user_data.get("task_link")
+        if not title or not link:
+            ctx.user_data.clear()
+            await message.reply_text("Task setup expired. Start again from /admin.")
+            return
         with connect() as db:
-            db.execute(
-                "INSERT INTO tasks(title, link, created) VALUES(?,?,?)",
-                (title, link, datetime.utcnow().isoformat())
-            )
+            db.execute("INSERT INTO tasks(title,link,created,chat_id) VALUES(?,?,?,?)", (title,link,datetime.utcnow().isoformat(),chat_id))
         ctx.user_data.clear()
-        await message.reply_text(
-            f"✅ TASK ADDED\n\nTitle: {title}\nLink: {link}\n\nUsers can now see this task in the Tasks button.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")]])
-        )
+        await message.reply_text("✅ TASK ADDED\n\nTitle: " + title + "\nReward: $0.50 USDT per verified join.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")]]))
         return
 
     if mode == "task_withdraw_wallet":
