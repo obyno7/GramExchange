@@ -652,40 +652,6 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    if mode in ("price_edit", "price_add"):
-        if not is_admin(uid):
-            ctx.user_data.clear()
-            await message.reply_text("Admin access only.")
-            return
-        try:
-            if mode == "price_edit":
-                quantity = int(ctx.user_data.get("price_quantity", 0))
-                price = Decimal(text)
-            else:
-                parts = text.split()
-                if len(parts) != 2:
-                    raise ValueError
-                quantity, price = int(parts[0]), Decimal(parts[1])
-            if quantity <= 0 or price <= 0:
-                raise ValueError
-            set_buy_package(quantity, price)
-        except Exception:
-            await message.reply_text("Invalid input. For an edit, send a USD price like 2.50. For a new package, send quantity and price like 200 3.46.")
-            return
-        ctx.user_data.clear()
-        await message.reply_text(f"Saved: {quantity} Stars = ${price.quantize(Decimal('0.01'))} USD. This is stored in the database.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")]]))
-        return
-
-    if mode == "add_vouch":
-        if not is_admin(uid):
-            ctx.user_data.clear()
-            await message.reply_text("Admin access only.")
-            return
-        with connect() as db:
-            db.execute("INSERT INTO vouches(body) VALUES(?)", (text,))
-        ctx.user_data.clear()
-        await message.reply_text("Vouch added successfully.")
-        return
     # --------------------------------------
     # SELL STARS
     # --------------------------------------
@@ -1435,6 +1401,41 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ensure_user(user)
 
     mode = ctx.user_data.get("mode")
+
+    if mode in ("price_edit", "price_add"):
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        try:
+            if mode == "price_edit":
+                quantity = int(ctx.user_data.get("price_quantity", 0))
+                price = Decimal(text)
+            else:
+                parts = text.split()
+                if len(parts) != 2:
+                    raise ValueError
+                quantity, price = int(parts[0]), Decimal(parts[1])
+            if quantity <= 0 or price <= 0:
+                raise ValueError
+            set_buy_package(quantity, price)
+        except Exception:
+            await message.reply_text("Invalid input. For an edit, send a USD price like 2.50. For a new package, send quantity and price like 200 3.46.")
+            return
+        ctx.user_data.clear()
+        await message.reply_text(f"Saved: {quantity} Stars = ${price.quantize(Decimal('0.01'))} USD. This is stored in the database.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")]]))
+        return
+
+    if mode == "add_vouch":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        with connect() as db:
+            db.execute("INSERT INTO vouches(body) VALUES(?)", (text,))
+        ctx.user_data.clear()
+        await message.reply_text("Vouch added successfully.")
+        return
 
     # --------------------------------------
     # SELL STARS
