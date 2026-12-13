@@ -50,7 +50,6 @@ def usd_to_telegram_stars(usd):
 def payment_method_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("⭐ Pay with Telegram Stars", callback_data="paymethod:stars")],
-        [InlineKeyboardButton("💎 TON/GRAM Wallet (separate transfers)", callback_data="buy_ton_wallet")],
         [InlineKeyboardButton("❌ Cancel", callback_data="back")]
     ])
 
@@ -723,32 +722,25 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ])
 
         buttons.append([
-            InlineKeyboardButton("❓ Can't pay with Telegram Stars?", callback_data="stars_help")
-        ])
-        buttons.append([
             InlineKeyboardButton("⬅️ Back", callback_data="back")
         ])
 
         await safe_edit(
             query,
             "🛒 BUY TELEGRAM STARS\n\n"
-            "Choose the package you want.\n"
-            "Payment and delivery are handled manually by the admin.",
+            "Choose a package below.\n"
+            "Pay securely with Telegram Stars. Payment is verified automatically by Telegram, "
+            "and the admin will process your order.",
             InlineKeyboardMarkup(buttons)
         )
         return
 
     if data == "stars_help":
-        wallet_address = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
         await safe_edit(
             query,
-            "❓ CAN'T PAY WITH TELEGRAM STARS?\n\n"
-            "Telegram Stars purchases in this bot must be paid using Telegram Stars. "
-            "Please contact support if Telegram Stars payment is unavailable.\n\n"
-            "💎 TON/GRAM wallet (separate transfers only):\n"
-            f"{wallet_address}\n\n"
-            "⚠️ This TON wallet is NOT an alternative payment method for buying Telegram Stars. "
-            "Do not send TON for a Stars order.",
+            "❓ TELEGRAM STARS PAYMENT\n\n"
+            "Buy Telegram Stars using the Telegram Stars payment button. "
+            "If Telegram Stars payment is unavailable on your account, please contact support.",
             InlineKeyboardMarkup([
                 [InlineKeyboardButton("💬 Contact Support", url=f"https://t.me/{SUPPORT.lstrip('@')}")],
                 [InlineKeyboardButton("⬅️ Back to Buy Stars", callback_data="buy_menu")]
