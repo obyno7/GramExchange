@@ -633,7 +633,6 @@ async def help_command(update, ctx):
         "📖 HELP\n\n"
         "/start - Open shop\n"
         "/orders - View orders\n"
-        "/admin - Admin panel\n"
         "/help - Help information"
 
   )
@@ -1223,15 +1222,15 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             buyers = db.execute("SELECT COUNT(DISTINCT user_id) FROM orders WHERE UPPER(kind)='BUY_STARS'").fetchone()[0]
             sellers = db.execute("SELECT COUNT(DISTINCT user_id) FROM orders WHERE UPPER(kind)='SELL_STARS'").fetchone()[0]
         stats_text = (
-            "📊 TELEGRAM USER & BOT ANALYTICS\\n\\n"
-            f"👥 Total registered Telegram users: {total_users}\\n"
-            f"🛡️ Configured admins: {len(ADMIN_IDS)}\\n\\n"
-            f"🛒 Users who placed BUY orders: {buyers}\\n"
-            f"⭐ Users who placed SELL orders: {sellers}\\n\\n"
-            f"📦 Total orders: {total_orders}\\n"
-            f"⏳ Pending orders: {pending}\\n"
-            f"✅ Approved orders: {approved}\\n"
-            f"❌ Rejected orders: {rejected}\\n\\n"
+            "📊 TELEGRAM USER & BOT ANALYTICS\n\n"
+            f"👥 Total registered Telegram users: {total_users}\n"
+            f"🛡️ Configured admins: {len(ADMIN_IDS)}\n\n"
+            f"🛒 Users who placed BUY orders: {buyers}\n"
+            f"⭐ Users who placed SELL orders: {sellers}\n\n"
+            f"📦 Total orders: {total_orders}\n"
+            f"⏳ Pending orders: {pending}\n"
+            f"✅ Approved orders: {approved}\n"
+            f"❌ Rejected orders: {rejected}\n\n"
             "Note: This counts users registered with this bot, not all Telegram users worldwide."
         )
         await safe_edit(query, stats_text, InlineKeyboardMarkup([[InlineKeyboardButton("🔄 Refresh", callback_data="admin_stats")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
@@ -1730,7 +1729,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         total = len(users)
 
         await message.reply_text(
-            f"📢 Broadcast started.\\nRecipients in database: {total}\\nPlease wait..."
+            f"📢 Broadcast started.\nRecipients in database: {total}\nPlease wait..."
         )
 
         for row in users:
@@ -1747,10 +1746,10 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.clear()
 
         await message.reply_text(
-            "📢 BROADCAST FINISHED\\n\\n"
-            f"👥 Recipients attempted: {total}\\n"
-            f"✅ Successfully sent: {sent}\\n"
-            f"❌ Failed: {failed}\\n\\n"
+            "📢 BROADCAST FINISHED\n\n"
+            f"👥 Recipients attempted: {total}\n"
+            f"✅ Successfully sent: {sent}\n"
+            f"❌ Failed: {failed}\n\n"
             "Failed deliveries may include users who blocked the bot."
         )
         return
