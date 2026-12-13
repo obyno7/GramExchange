@@ -58,8 +58,6 @@ RATE = Decimal("0.0111")
 BONUS = Decimal("0.03")
 BONUS_MIN = 50
 
-NAIRA_RATE = Decimal("1550")
-
 BUY_PACKAGES = {
     50: Decimal("0.86"),
     100: Decimal("1.73"),
@@ -265,10 +263,6 @@ def main_menu():
         ],
 
         [
-            InlineKeyboardButton(
-                "💵 Buy with Naira",
-                callback_data="naira_menu"
-            ),
             InlineKeyboardButton(
                 "🛡️ Escrow",
                 callback_data="escrow"
@@ -904,20 +898,6 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             )
 
         await safe_edit(query, message, back_menu())
-        return
-
-    # --------------------------------------
-    # NAIRA CONVERTER
-    # --------------------------------------
-
-    if data == "naira_menu":
-        await safe_edit(
-            query,
-            "🇳🇬 NAIRA CONVERTER\n\n"
-            f"Current display rate: ₦{NAIRA_RATE} = $1\n\n"
-            "Send the USD amount you want to convert into Naira."
-        )
-        ctx.user_data["mode"] = "naira"
         return
 
     # --------------------------------------
@@ -1643,32 +1623,6 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             need_email=False,
             need_shipping_address=False,
             is_flexible=False
-        )
-        return
-
-    # --------------------------------------
-    # NAIRA CONVERTER
-    # --------------------------------------
-
-    if mode == "naira":
-        try:
-            usd = Decimal(text)
-            if usd <= 0:
-                raise ValueError
-        except Exception:
-            await message.reply_text(
-                "❌ Enter a valid positive USD amount."
-            )
-            return
-
-        naira = usd * NAIRA_RATE
-        ctx.user_data.clear()
-
-        await message.reply_text(
-            f"💱 CONVERSION RESULT\n\n"
-            f"USD: ${usd:.2f}\n"
-            f"Naira: ₦{naira:,.2f}\n\n"
-            "This is an indicative rate. Confirm the current rate with support."
         )
         return
 
