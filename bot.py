@@ -117,6 +117,13 @@ def init_db():
             body TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS tasks(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            link TEXT NOT NULL,
+            created TEXT
+        );
+
         CREATE TABLE IF NOT EXISTS buy_packages(
             quantity INTEGER PRIMARY KEY,
             price TEXT NOT NULL
@@ -547,6 +554,13 @@ async def admin_command(update, ctx):
             InlineKeyboardButton(
                 "⭐ Add Vouch",
                 callback_data="admin_vouch"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "📋 Manage Tasks",
+                callback_data="admin_tasks"
             )
         ],
 
@@ -1037,14 +1051,18 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # --------------------------------------
 
     if data == "tasks":
-        await safe_edit(
-            query,
-            "📋 AVAILABLE TASKS\n\n"
-            "1. Invite friends using your referral link.\n"
-            "2. Stay active in the exchange community.\n"
-            "3. Follow the official updates channel.\n\n"
-            "Task rewards are not automatically credited."
-        )
+        with connect() as db:
+            task_rows = db.execute("SELECT id, title, link FROM tasks ORDER BY id DESC").fetchall()
+        if not task_rows:
+            await safe_edit(query, "📋 COMMUNITY TASKS\n\nThere are no active join tasks right now. Please check again later.", back_menu())
+            return
+        task_buttons = []
+        task_text = "📋 COMMUNITY JOIN TASKS\n\nJoin the communities and channels listed below:\n\n"
+        for task in task_rows:
+            task_text += f"🔹 {task['title']}\n\n"
+            task_buttons.append([InlineKeyboardButton(f"🔗 Join: {task['title'][:40]}", url=task["link"])])
+        task_buttons.append([InlineKeyboardButton("⬅️ Back to Menu", callback_data="back")])
+        await safe_edit(query, task_text, InlineKeyboardMarkup(task_buttons))
         return
 
     # --------------------------------------
@@ -1210,7 +1228,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
             return
-        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
+        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
         await safe_edit(query, "🛠️ TON/GRAM EXCHANGE ADMIN PANEL", keyboard)
         return
 
@@ -1255,6 +1273,62 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         ctx.user_data["mode"] = "add_vouch"
         await safe_edit(query, "⭐ Send the vouch text to add.")
+        return
+
+    if data == "admin_tasks":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        with connect() as db:
+            task_rows = db.execute("SELECT id, title, link FROM tasks ORDER BY id DESC").fetchall()
+        task_text = "📋 TASK MANAGEMENT\n\n"
+        task_buttons = []
+        if task_rows:
+            for task in task_rows:
+                task_text += f"#{task['id']} — {task['title']}\n{task['link']}\n\n"
+                task_buttons.append([InlineKeyboardButton(f"🗑️ Remove: {task['title'][:30]}", callback_data=f"task_delete:{task['id']}")])
+        else:
+            task_text += "No tasks have been added yet.\n\n"
+        task_buttons.extend([
+            [InlineKeyboardButton("➕ Add Join Task", callback_data="task_add")],
+            [InlineKeyboardButton("🔄 Refresh", callback_data="admin_tasks")],
+            [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
+        ])
+        await safe_edit(query, task_text, InlineKeyboardMarkup(task_buttons))
+        return
+
+    if data == "task_add":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "task_add_title"
+        await safe_edit(query, "➕ ADD COMMUNITY TASK\n\nSend the task title (example: Join TON Community).")
+        return
+
+    if data.startswith("task_delete:"):
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        try:
+            task_id = int(data.split(":", 1)[1])
+        except ValueError:
+            await query.answer("Invalid task.", show_alert=True)
+            return
+        with connect() as db:
+            db.execute("DELETE FROM tasks WHERE id=?", (task_id,))
+        await query.answer("Task removed.")
+        with connect() as db:
+            task_rows = db.execute("SELECT id, title, link FROM tasks ORDER BY id DESC").fetchall()
+        task_text = "📋 TASK MANAGEMENT\n\n"
+        task_buttons = []
+        if task_rows:
+            for task in task_rows:
+                task_text += f"#{task['id']} — {task['title']}\n{task['link']}\n\n"
+                task_buttons.append([InlineKeyboardButton(f"🗑️ Remove: {task['title'][:30]}", callback_data=f"task_delete:{task['id']}")])
+        else:
+            task_text += "No tasks have been added yet.\n\n"
+        task_buttons.extend([[InlineKeyboardButton("➕ Add Join Task", callback_data="task_add")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]])
+        await safe_edit(query, task_text, InlineKeyboardMarkup(task_buttons))
         return
     # --------------------------------------
     # ADMIN: VIEW PENDING ORDERS
@@ -1513,6 +1587,46 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         ctx.user_data.clear()
         await message.reply_text(f"Saved: {quantity} Stars = ${price.quantize(Decimal('0.01'))} USD. This is stored in the database.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")]]))
+        return
+
+    if mode == "task_add_title":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        title = text.strip()
+        if len(title) < 3 or len(title) > 60:
+            await message.reply_text("Please send a task title between 3 and 60 characters.")
+            return
+        ctx.user_data["task_title"] = title
+        ctx.user_data["mode"] = "task_add_link"
+        await message.reply_text("Now send the Telegram community/channel invite link or public link (https://t.me/...).")
+        return
+
+    if mode == "task_add_link":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        link = text.strip()
+        if not (link.startswith("https://t.me/") or link.startswith("https://telegram.me/")):
+            await message.reply_text("Invalid link. Please send a Telegram link starting with https://t.me/ or https://telegram.me/.")
+            return
+        title = ctx.user_data.get("task_title")
+        if not title:
+            ctx.user_data.clear()
+            await message.reply_text("Task setup expired. Please start again from /admin.")
+            return
+        with connect() as db:
+            db.execute(
+                "INSERT INTO tasks(title, link, created) VALUES(?,?,?)",
+                (title, link, datetime.utcnow().isoformat())
+            )
+        ctx.user_data.clear()
+        await message.reply_text(
+            f"✅ TASK ADDED\n\nTitle: {title}\nLink: {link}\n\nUsers can now see this task in the Tasks button.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")]])
+        )
         return
 
     if mode == "add_vouch":
