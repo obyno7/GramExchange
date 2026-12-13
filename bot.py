@@ -202,6 +202,13 @@ def main_menu():
 
         [
             InlineKeyboardButton(
+                "💎 TON Wallet",
+                callback_data="ton_wallet"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
                 "💵 Buy with Naira",
                 callback_data="naira_menu"
             ),
@@ -626,6 +633,24 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"Rate: ${RATE} per Star\n"
             f"Bonus: {BONUS * 100}% for orders of {BONUS_MIN} Stars or more.\n\n"
             "Send only the amount as a number."
+        )
+        return
+
+    # --------------------------------------
+    # PUBLIC TON WALLET (SEPARATE TRANSFERS ONLY)
+    # --------------------------------------
+    if data == "ton_wallet":
+        wallet_address = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
+        await safe_edit(
+            query,
+            "💎 TON WALLET\\n\\n"
+            "Send TON to this public wallet address for separate TON transfers only.\\n"
+            "This wallet is NOT a payment method for Telegram Stars or Premium purchases.\\n\\n"
+            f"Wallet address:\\n{wallet_address}\\n\\n"
+            "Please verify the address and TON network before sending.",
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("⬅️ Back to Menu", callback_data="back")]
+            ])
         )
         return
 
