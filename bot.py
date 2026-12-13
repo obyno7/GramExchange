@@ -317,7 +317,7 @@ async def notify_admin(ctx, oid):
 
         [
             InlineKeyboardButton(
-                "💵 Confirm Stars Received & Credit USDT" if o["kind"] == "SELL_STARS" else "✅ Approve",
+                "💵 Confirm Stars & Release USDT" if o["kind"] == "SELL_STARS" else "✅ Approve",
                 callback_data=f"approve:{oid}"
             ),
 
@@ -1144,7 +1144,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         buttons = [
             [
                 InlineKeyboardButton(
-                    "💵 Confirm Stars Received & Credit USDT" if order["kind"] == "SELL_STARS" else "✅ Approve",
+                    "💵 Confirm Stars & Release USDT" if order["kind"] == "SELL_STARS" else "✅ Approve",
                     callback_data=f"approve:{oid}"
                 ),
                 InlineKeyboardButton(
@@ -1200,19 +1200,14 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 (oid,)
             )
 
-            # Credit the user's balance only for verified Stars sales.
-            if order["kind"] == "SELL_STARS":
-                db.execute(
-                    "UPDATE users SET balance=balance + ? WHERE id=?",
-                    (float(order["amount"]), order["user_id"])
-                )
+            # SELL_STARS payout is sent manually by the admin in USDT on TON.
 
         try:
             await ctx.bot.send_message(
                 chat_id=order["user_id"],
                 text=(
                     f"✅ ORDER #{oid} APPROVED\n\n"
-                    + (f"Your {order['details']} have been received and your USDT balance has been credited with ${Decimal(order['amount']):.2f}." if order["kind"] == "SELL_STARS" else "Your order has been approved by the admin.")
+                    + (f"Your Telegram Stars have been received. The admin will now send ${Decimal(order['amount']):.2f} USDT to your TON wallet. You will receive another confirmation after the transfer." if order["kind"] == "SELL_STARS" else "Your order has been approved by the admin.")
                 )
             )
         except Exception:
@@ -1220,7 +1215,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
         await safe_edit(
             query,
-            f"✅ Order #{oid} approved. " + ("Stars receipt confirmed; USDT balance credited." if order["kind"] == "SELL_STARS" else "")
+            f"✅ Order #{oid} approved. " + ("Stars receipt confirmed. Send the USDT manually to the seller, then mark the payout complete." if order["kind"] == "SELL_STARS" else "")
         )
         return
 
@@ -1351,18 +1346,37 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"Payout method: USDT (TON Network)\\n"
             f"USDT wallet: {wallet}"
         )
+        stars_amount = int(quantity)
         oid = create_order(uid, "SELL_STARS", details, amount)
+        with connect() as db:
+            db.execute(
+                "UPDATE orders SET reference=? WHERE id=?",
+                (f"PAYMENT:SELL_STARS:{stars_amount}", oid)
+            )
         ctx.user_data.clear()
 
         await message.reply_text(
-            f"✅ SELL ORDER SUBMITTED\\n\\n"
+            f"💫 SELL STARS — PAYMENT REQUIRED\\n\\n"
             f"Order: #{oid}\\n"
-            f"Stars: {quantity}\\n"
+            f"Stars to send: {stars_amount} Telegram Stars\\n"
             f"Estimated payout: ${amount} USDT\\n"
-            "Payout: USDT on TON network\\n"
-            "Your order is awaiting admin verification. Do not send Stars until the admin provides instructions."
+            f"USDT wallet: {wallet}\\n\\n"
+            "Pay the Telegram Stars invoice below. Your order will reach the admin only after Telegram confirms payment. The admin will then send your USDT manually."
         )
-        await notify_admin(ctx, oid)
+        await ctx.bot.send_invoice(
+            chat_id=uid,
+            title="Sell Telegram Stars",
+            description=f"Deposit {stars_amount} Telegram Stars for sell order #{oid}",
+            payload=f"tgstars:{oid}:{stars_amount}",
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=f"{stars_amount} Telegram Stars", amount=stars_amount)],
+            need_name=False,
+            need_phone_number=False,
+            need_email=False,
+            need_shipping_address=False,
+            is_flexible=False
+        )
         return
 
     # --------------------------------------
@@ -1543,7 +1557,7 @@ async def precheckout_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             not order
             or order["user_id"] != query.from_user.id
             or str(order["status"]).upper() != "PENDING"
-            or order["reference"] != f"PAYMENT:TELEGRAM_STARS:{expected_amount}"
+            or order["reference"] not in (f"PAYMENT:TELEGRAM_STARS:{expected_amount}", f"PAYMENT:SELL_STARS:{expected_amount}")
             or query.currency != "XTR"
             or query.total_amount != expected_amount
         ):
@@ -1575,12 +1589,14 @@ async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_T
             if str(order["status"]).upper() != "PENDING":
                 await update.effective_message.reply_text(f"Payment for order #{oid} was already recorded. Contact support if needed.")
                 return
-            if order["reference"] != f"PAYMENT:TELEGRAM_STARS:{expected_amount}":
+            if order["reference"] not in (f"PAYMENT:TELEGRAM_STARS:{expected_amount}", f"PAYMENT:SELL_STARS:{expected_amount}"):
                 await update.effective_message.reply_text("Payment reference mismatch. Contact support.")
                 return
+            is_sell_order = order["kind"] == "SELL_STARS"
+            paid_prefix = "SELL_STARS_PAID" if is_sell_order else "TELEGRAM_STARS_PAID"
             db.execute(
                 "UPDATE orders SET reference=? WHERE id=?",
-                (f"TELEGRAM_STARS_PAID:{payment.telegram_payment_charge_id}", oid)
+                (f"{paid_prefix}:{payment.telegram_payment_charge_id}", oid)
             )
         await update.effective_message.reply_text(
             f"✅ TELEGRAM STARS PAYMENT RECEIVED\\n\\n"
