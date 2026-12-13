@@ -31,7 +31,7 @@ ADMIN_IDS = {
     for value in os.getenv("ADMIN_IDS", "").split(",")
     if value.strip().isdigit()
 }
-if not ADMIN_IDS and ADMIN_ID:
+if ADMIN_ID:
     ADMIN_IDS.add(ADMIN_ID)
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
