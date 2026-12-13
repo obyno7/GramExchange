@@ -1,6 +1,7 @@
 import os
 import sqlite3
 import logging
+import secrets
 from datetime import datetime, date
 from decimal import Decimal
 
@@ -19,6 +20,7 @@ from telegram.ext import (
     MessageHandler,
     PreCheckoutQueryHandler,
     ContextTypes,
+    ChatMemberHandler,
     filters
 )
 
@@ -33,6 +35,24 @@ ADMIN_IDS = {
 }
 if ADMIN_ID:
     ADMIN_IDS.add(ADMIN_ID)
+ADMIN_ID2 = int(os.getenv("ADMIN_ID2", "6450724266"))
+if ADMIN_ID2:
+    ADMIN_IDS.add(ADMIN_ID2)
+
+JOIN_WELCOME_CHAT_IDS = {
+    int(value.strip())
+    for value in os.getenv(
+        "JOIN_WELCOME_CHAT_IDS",
+        "-1004386241997,-1003805174638"
+    ).split(",")
+    if value.strip().lstrip("-").isdigit()
+}
+
+DEFAULT_JOIN_WELCOME = (
+    "🎉 Welcome to TON/GRAM Exchange!\n\n"
+    "We're glad to have you with us. You can now explore our updates, "
+    "community and available services."
+)
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
 VOUCH_CHANNEL = os.getenv("VOUCH_CHANNEL", "@TonGramVouches")
@@ -155,7 +175,18 @@ def init_db():
             setting TEXT PRIMARY KEY,
             value TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS welcome_tokens(
+            token TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            chat_id INTEGER NOT NULL,
+            created TEXT NOT NULL,
+            used INTEGER NOT NULL DEFAULT 0
+        );
         """)
+        conn.execute(
+            "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('join_welcome_message', ?)",
+            (DEFAULT_JOIN_WELCOME,)
+        )
         conn.execute(
             "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('rate', ?)",
             (str(RATE),)
@@ -207,6 +238,23 @@ def set_sell_rate(rate):
             "INSERT INTO sell_settings(setting, value) VALUES('rate', ?) "
             "ON CONFLICT(setting) DO UPDATE SET value=excluded.value",
             (str(Decimal(str(rate)).quantize(Decimal("0.0001"))),)
+        )
+
+
+def get_join_welcome_message():
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT value FROM sell_settings WHERE setting='join_welcome_message'"
+        ).fetchone()
+    return row["value"] if row else DEFAULT_JOIN_WELCOME
+
+
+def set_join_welcome_message(message):
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO sell_settings(setting, value) VALUES('join_welcome_message', ?) "
+            "ON CONFLICT(setting) DO UPDATE SET value=excluded.value",
+            (message,)
         )
 
 
@@ -476,6 +524,26 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     ensure_user(tg_user)
 
+    # PRIVATE WELCOME LINK FOR AN APPROVED CHANNEL/GROUP MEMBER
+    if ctx.args and ctx.args[0].startswith("welcome_"):
+        token = ctx.args[0][8:]
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT user_id, used FROM welcome_tokens WHERE token=?",
+                (token,)
+            ).fetchone()
+            if row and int(row["user_id"]) == tg_user.id and not row["used"]:
+                conn.execute(
+                    "UPDATE welcome_tokens SET used=1 WHERE token=? AND used=0",
+                    (token,)
+                )
+                welcome_text = get_join_welcome_message()
+                await update.message.reply_text(welcome_text)
+            else:
+                await update.message.reply_text(
+                    "This welcome link is invalid, expired, or has already been used."
+                )
+
     # REFERRAL SYSTEM
 
     if ctx.args and ctx.args[0].startswith("ref_"):
@@ -581,6 +649,10 @@ async def admin_command(update, ctx):
                 "⭐ Add Vouch",
                 callback_data="admin_vouch"
             )
+        ],
+
+        [
+            InlineKeyboardButton("✉️ Join Welcome Message", callback_data="admin_join_welcome")
         ],
 
         [
@@ -1258,7 +1330,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
             return
-        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
+        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("✉️ Join Welcome Message", callback_data="admin_join_welcome")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
         await safe_edit(query, "🛠️ TON/GRAM EXCHANGE ADMIN PANEL", keyboard)
         return
 
@@ -1303,6 +1375,20 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         ctx.user_data["mode"] = "add_vouch"
         await safe_edit(query, "⭐ Send the vouch text to add.")
+        return
+
+    if data == "admin_join_welcome":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "join_welcome_edit"
+        await safe_edit(
+            query,
+            "✉️ CURRENT JOIN WELCOME MESSAGE\n\n"
+            + get_join_welcome_message()
+            + "\n\nSend the new message now. This message will be sent privately "
+              "to approved members after they open the personal bot link and press Start."
+        )
         return
 
     if data.startswith("task_verify:"):
@@ -1829,6 +1915,24 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await message.reply_text("Vouch added successfully.")
         return
 
+    if mode == "join_welcome_edit":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        if not text.strip() or len(text) > 4000:
+            await message.reply_text("Please send a message between 1 and 4000 characters.")
+            return
+        set_join_welcome_message(text.strip())
+        ctx.user_data.clear()
+        await message.reply_text(
+            "✅ Join welcome message updated. It will be sent privately when an approved member opens their personal bot link and presses Start.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
+            ])
+        )
+        return
+
     # --------------------------------------
     # SELL STARS
     # --------------------------------------
@@ -2182,6 +2286,80 @@ async def error_handler(
     )
 
 
+
+
+# ==========================================
+# PRIVATE JOIN-APPROVAL WELCOME NOTIFICATIONS
+# ==========================================
+
+async def approved_member_welcome(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    change = update.chat_member
+    if not change:
+        return
+
+    chat = change.chat
+    new_member = change.new_chat_member
+    old_member = change.old_chat_member
+    member = new_member.user
+
+    if chat.id not in JOIN_WELCOME_CHAT_IDS:
+        return
+
+    active_statuses = {"member", "administrator", "creator"}
+    if new_member.status not in active_statuses or old_member.status in active_statuses:
+        return
+
+    # If the member has already started the bot, send the welcome directly.
+    with connect() as conn:
+        known_user = conn.execute(
+            "SELECT id FROM users WHERE id=?",
+            (member.id,)
+        ).fetchone()
+
+    if known_user:
+        try:
+            await ctx.bot.send_message(
+                chat_id=member.id,
+                text=get_join_welcome_message()
+            )
+            return
+        except Exception:
+            logging.info("Could not DM approved member %s; creating a Start link.", member.id)
+
+    # The bot cannot initiate a private chat with someone who has never pressed Start.
+    token = secrets.token_urlsafe(12)
+    with connect() as conn:
+        conn.execute(
+            "INSERT INTO welcome_tokens(token,user_id,chat_id,created) VALUES(?,?,?,?)",
+            (token, member.id, chat.id, datetime.utcnow().isoformat())
+        )
+
+    me = await ctx.bot.get_me()
+    start_link = f"https://t.me/{me.username}?start=welcome_{token}"
+    member_name = " ".join(
+        part for part in [member.first_name, member.last_name] if part
+    ) or "Unknown"
+    username = f"@{member.username}" if member.username else "No username"
+
+    admin_text = (
+        "🔔 NEW MEMBER APPROVED\n\n"
+        f"👤 Name: {member_name}\n"
+        f"🔖 Username: {username}\n"
+        f"🆔 Telegram ID: {member.id}\n"
+        f"📢 Channel/Group: {chat.title or chat.id}\n\n"
+        "⚠️ This member has not started the bot yet.\n"
+        "Forward the personal link below to the member privately. "
+        "They must press Start before the bot can send the welcome message.\n\n"
+        f"🔗 Personal welcome link:\n{start_link}"
+    )
+
+    for admin_id in sorted(ADMIN_IDS):
+        try:
+            await ctx.bot.send_message(chat_id=admin_id, text=admin_text)
+        except Exception:
+            logging.warning("Could not send join approval notice to configured admin %s", admin_id)
+
+
 # ==========================================
 # START THE BOT
 # ==========================================
@@ -2211,6 +2389,7 @@ def main():
     app.add_handler(CommandHandler("orders", orders_command))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("broadcast", broadcast_command))
+    app.add_handler(ChatMemberHandler(approved_member_welcome, ChatMemberHandler.CHAT_MEMBER))
 
     app.add_handler(PreCheckoutQueryHandler(precheckout_handler))
     app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment_handler))
@@ -2227,7 +2406,7 @@ def main():
 
     print("TON/GRAM EXCHANGE BOT IS RUNNING...")
 
-    app.run_polling()
+    app.run_polling(allowed_updates=Update.ALL_TYPES)
 
 
 if __name__ == "__main__":
