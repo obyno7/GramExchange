@@ -1,2 +1,2 @@
 python-telegram-bot==21.10
-python-dotenv
+python-dotenv==1.0.1
