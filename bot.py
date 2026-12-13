@@ -40,14 +40,17 @@ ADMIN_ID2 = int(os.getenv("ADMIN_ID2", "6450724266"))
 if ADMIN_ID2:
     ADMIN_IDS.add(ADMIN_ID2)
 
+# Apply the same join/welcome handling to all three configured Telegram chats.
+ALL_TON_GRAM_CHAT_IDS = {-1003805174638, -1003205804449, -1004386241997}
+
 JOIN_WELCOME_CHAT_IDS = {
     int(value.strip())
     for value in os.getenv(
         "JOIN_WELCOME_CHAT_IDS",
-        "-1004386241997,-1003805174638"
+        "-1003805174638,-1003205805804449,-1004386241997"
     ).split(",")
     if value.strip().lstrip("-").isdigit()
-}
+} | ALL_TON_GRAM_CHAT_IDS
 
 DEFAULT_JOIN_WELCOME = (
     "🎉 Welcome to TON/GRAM Exchange!\n\n"
@@ -57,9 +60,12 @@ DEFAULT_JOIN_WELCOME = (
 
 JOIN_REQUEST_TARGET_CHAT_IDS = {
     int(value.strip())
-    for value in os.getenv("JOIN_REQUEST_TARGET_CHAT_IDS", "-1003205804449").split(",")
+    for value in os.getenv(
+        "JOIN_REQUEST_TARGET_CHAT_IDS",
+        "-1003805174638,-1003205804449,-1004386241997"
+    ).split(",")
     if value.strip().lstrip("-").isdigit()
-}
+} | ALL_TON_GRAM_CHAT_IDS
 VERIFICATION_CHANNELS = [
     (-1003805174638, "https://t.me/+Qt3rBcjY358zNzM0"),
     (-1004386241997, "https://t.me/+f2hvfkO2bAYwYWRk"),
