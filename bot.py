@@ -670,6 +670,9 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ])
 
         buttons.append([
+            InlineKeyboardButton("❓ Can't pay with Telegram Stars?", callback_data="stars_help")
+        ])
+        buttons.append([
             InlineKeyboardButton("⬅️ Back", callback_data="back")
         ])
 
@@ -679,6 +682,24 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "Choose the package you want.\n"
             "Payment and delivery are handled manually by the admin.",
             InlineKeyboardMarkup(buttons)
+        )
+        return
+
+    if data == "stars_help":
+        wallet_address = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
+        await safe_edit(
+            query,
+            "❓ CAN'T PAY WITH TELEGRAM STARS?\n\n"
+            "Telegram Stars purchases in this bot must be paid using Telegram Stars. "
+            "Please contact support if Telegram Stars payment is unavailable.\n\n"
+            "💎 TON wallet (separate transfers only):\n"
+            f"{wallet_address}\n\n"
+            "⚠️ This TON wallet is NOT an alternative payment method for buying Telegram Stars. "
+            "Do not send TON for a Stars order.",
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("💬 Contact Support", url=f"https://t.me/{SUPPORT.lstrip('@')}")],
+                [InlineKeyboardButton("⬅️ Back to Buy Stars", callback_data="buy_menu")]
+            ])
         )
         return
 
