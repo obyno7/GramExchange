@@ -47,7 +47,7 @@ JOIN_WELCOME_CHAT_IDS = {
     int(value.strip())
     for value in os.getenv(
         "JOIN_WELCOME_CHAT_IDS",
-        "-1003805174638,-1003205805804449,-1004386241997"
+        "-1003805174638,-1003205804449,-1004386241997"
     ).split(",")
     if value.strip().lstrip("-").isdigit()
 } | ALL_TON_GRAM_CHAT_IDS
