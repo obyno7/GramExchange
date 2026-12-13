@@ -29,7 +29,6 @@ ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
 VOUCH_CHANNEL = os.getenv("VOUCH_CHANNEL", "@TonGramVouches")
 
-TON_RECEIVING_WALLET = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
 STARS_PER_USD = Decimal("55")
 
 PAYMENT_INFO = os.getenv(
@@ -43,7 +42,6 @@ def usd_to_telegram_stars(usd):
 def payment_method_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("⭐ Pay with Telegram Stars", callback_data="paymethod:stars")],
-        [InlineKeyboardButton("💎 Pay with TON", callback_data="paymethod:ton")],
         [InlineKeyboardButton("❌ Cancel", callback_data="back")]
     ])
 
@@ -768,30 +766,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             )
             return
 
-        if method == "ton":
-            oid = create_order(uid, kind, details, str(usd_price))
-            ctx.user_data.pop("pending_purchase", None)
-            with connect() as db:
-                db.execute(
-                    "UPDATE orders SET reference='PAYMENT:TON:AWAITING_REFERENCE' WHERE id=?",
-                    (oid,)
-                )
-            await safe_edit(
-                query,
-                f"💎 TON PAYMENT — ORDER #{oid}\\n\\n"
-                f"Item: {details}\\n"
-                f"Price: ${usd_price} USD\\n\\n"
-                f"TON receiving wallet:\\n{TON_RECEIVING_WALLET}\\n\\n"
-                "Send the TON equivalent of the displayed USD price. "
-                "The TON amount/rate must be confirmed with support before sending. "
-                "After payment, tap the button below and submit your transaction hash. "
-                "Admin will verify it manually. Do not send a seed phrase or private key.",
-                reference_button(oid)
-            )
-            await notify_admin(ctx, oid)
-            return
-
-        await query.answer("Invalid payment method.", show_alert=True)
+        await query.answer("Only Telegram Stars payments are accepted.", show_alert=True)
         return
 
     # --------------------------------------
