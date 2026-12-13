@@ -121,7 +121,8 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             title TEXT NOT NULL,
             link TEXT NOT NULL,
-            created TEXT
+            created TEXT,
+            chat_id INTEGER
         );
         CREATE TABLE IF NOT EXISTS task_claims(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -130,6 +131,20 @@ def init_db():
             status TEXT NOT NULL DEFAULT 'COMPLETED',
             created TEXT,
             UNIQUE(task_id, user_id)
+        );
+        CREATE TABLE IF NOT EXISTS task_rewards(
+            user_id INTEGER PRIMARY KEY,
+            balance TEXT NOT NULL DEFAULT '0.00',
+            earned_total TEXT NOT NULL DEFAULT '0.00'
+        );
+        CREATE TABLE IF NOT EXISTS task_withdrawals(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            amount TEXT NOT NULL,
+            wallet TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'PENDING',
+            created TEXT,
+            paid_at TEXT
         );
 
         CREATE TABLE IF NOT EXISTS buy_packages(
@@ -145,6 +160,11 @@ def init_db():
             "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('rate', ?)",
             (str(RATE),)
         )
+        task_columns = [row["name"] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()]
+        if "chat_id" not in task_columns:
+            conn.execute("ALTER TABLE tasks ADD COLUMN chat_id INTEGER")
+        conn.execute("INSERT OR IGNORE INTO tasks(id,title,link,created,chat_id) VALUES(1,?,?,?,?)", ("Join TON Community", "https://t.me/+Qt3rBcjY358zNzM0", datetime.utcnow().isoformat(), -1004386241997))
+        conn.execute("INSERT OR IGNORE INTO tasks(id,title,link,created,chat_id) VALUES(2,?,?,?,?)", ("Join Updates Channel", "https://t.me/+f2hvfkO2bAYwYWRk", datetime.utcnow().isoformat(), -1003805174638))
         # Seed the default customer packages when the database is first created.
         for quantity, price in BUY_PACKAGES.items():
             conn.execute(
@@ -1294,34 +1314,37 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await query.answer("Invalid task.", show_alert=True)
             return
         with connect() as db:
-            task = db.execute("SELECT id, title, link FROM tasks WHERE id=?", (task_id,)).fetchone()
-            existing = db.execute("SELECT id FROM task_claims WHERE task_id=? AND user_id=?", (task_id, uid)).fetchone()
+            task = db.execute("SELECT id,title,link,chat_id FROM tasks WHERE id=?", (task_id,)).fetchone()
+            existing = db.execute("SELECT id FROM task_claims WHERE task_id=? AND user_id=?", (task_id,uid)).fetchone()
         if not task:
-            await query.answer("This task is no longer available.", show_alert=True)
+            await query.answer("Task not found.", show_alert=True)
             return
         if existing:
-            await query.answer("You have already completed this task.", show_alert=True)
+            await query.answer("You have already earned this task reward.", show_alert=True)
             return
-        import re
-        match = re.match(r"^https://(?:t\.me|telegram\.me)/([A-Za-z0-9_]{5,})/?$", task["link"])
-        if not match:
-            await query.answer("This task uses a private invite link. Ask the admin to add the public channel username for verification.", show_alert=True)
+        if not task["chat_id"]:
+            await query.answer("Task channel ID is missing. Contact an admin.", show_alert=True)
             return
-        chat_ref = "@" + match.group(1)
         try:
-            member = await ctx.bot.get_chat_member(chat_ref, uid)
+            member = await ctx.bot.get_chat_member(int(task["chat_id"]), uid)
         except Exception as exc:
-            logging.warning("Task membership check failed for task %s: %s", task_id, exc)
-            await query.answer("I cannot verify this channel. The bot must be an admin in it. Please contact support.", show_alert=True)
+            logging.warning("Private channel verification failed: %s", exc)
+            await query.answer("Verification failed. Confirm the bot is an administrator in this channel and the channel ID is correct.", show_alert=True)
             return
         if member.status not in ("member", "administrator", "creator"):
-            await query.answer("You have not joined this channel yet. Join first, then verify again.", show_alert=True)
+            await query.answer("Join the channel first, then verify again.", show_alert=True)
             return
         with connect() as db:
-            db.execute("INSERT OR IGNORE INTO task_claims(task_id,user_id,status,created) VALUES(?,?,?,?)",
-                       (task_id, uid, "COMPLETED", datetime.utcnow().isoformat()))
-        await query.answer("Membership verified!")
-        await safe_edit(query, f"✅ TASK COMPLETED\n\n{task['title']}\n\nYour membership has been verified. Any reward must be reviewed and paid manually by the admin.", InlineKeyboardMarkup([[InlineKeyboardButton("📋 Back to Tasks", callback_data="tasks")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="back")]]))
+            db.execute("BEGIN IMMEDIATE")
+            cur = db.execute("INSERT OR IGNORE INTO task_claims(task_id,user_id,status,created) VALUES(?,?,?,?)", (task_id,uid,"COMPLETED",datetime.utcnow().isoformat()))
+            if cur.rowcount:
+                db.execute("INSERT OR IGNORE INTO task_rewards(user_id,balance,earned_total) VALUES(?,?,?)", (uid,"0.00","0.00"))
+                db.execute("UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+0.50), earned_total=printf('%.2f',CAST(earned_total AS REAL)+0.50) WHERE user_id=?", (uid,))
+        if not cur.rowcount:
+            await query.answer("This task was already credited.", show_alert=True)
+            return
+        await query.answer("Verified! $0.50 USDT added.")
+        await safe_edit(query, "TASK COMPLETED. $0.50 USDT has been added to your task rewards balance.", InlineKeyboardMarkup([[InlineKeyboardButton("View Rewards", callback_data="rewards_dashboard")], [InlineKeyboardButton("Back to Tasks", callback_data="tasks")]]))
         return
 
     if data == "admin_tasks":
