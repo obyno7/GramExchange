@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 from telegram import (
     Update,
     InlineKeyboardButton,
+    CopyTextButton,
     InlineKeyboardMarkup,
     LabeledPrice
 )
@@ -626,12 +627,23 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         wallet_address = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
         await safe_edit(
             query,
-            "💎 TON WALLET INFORMATION\\n\\n"
-            "This is for separate TON transfers only. It is NOT an alternative checkout method for buying Telegram Stars.\\n"
-            "For Stars orders, use the Telegram Stars payment button. Do not send TON for a Stars order.\\n\\n"
-            f"Public TON wallet address:\\n{wallet_address}\\n\\n"
-            "Always verify the address and TON network before sending.",
+            "💎 TON WALLET INFORMATION\\n"
+            "━━━━━━━━━━━━━━━━━━\\n\\n"
+            "Use this wallet for separate TON transfers only.\\n\\n"
+            "⚠️ IMPORTANT\\n"
+            "TON is NOT a payment method for buying Telegram Stars. "
+            "For Stars orders, use ⭐ Pay with Telegram Stars. "
+            "Do not send TON for a Stars order.\\n\\n"
+            "💳 OFFICIAL TON WALLET ADDRESS\\n"
+            f"{wallet_address}\\n\\n"
+            "📋 Tap the button below to copy the wallet address.\\n"
+            "🔒 Before sending, double-check the address and make sure "
+            "you are using the TON network.",
             InlineKeyboardMarkup([
+                [InlineKeyboardButton(
+                    "📋 Copy Wallet Address",
+                    copy_text=CopyTextButton(text=wallet_address)
+                )],
                 [InlineKeyboardButton("⬅️ Back to Buy Stars", callback_data="buy_menu")]
             ])
         )
