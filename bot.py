@@ -123,6 +123,14 @@ def init_db():
             link TEXT NOT NULL,
             created TEXT
         );
+        CREATE TABLE IF NOT EXISTS task_claims(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'COMPLETED',
+            created TEXT,
+            UNIQUE(task_id, user_id)
+        );
 
         CREATE TABLE IF NOT EXISTS buy_packages(
             quantity INTEGER PRIMARY KEY,
@@ -1057,10 +1065,14 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_edit(query, "📋 COMMUNITY TASKS\n\nThere are no active join tasks right now. Please check again later.", back_menu())
             return
         task_buttons = []
-        task_text = "📋 COMMUNITY JOIN TASKS\n\nJoin the communities and channels listed below:\n\n"
+        task_text = "📋 COMMUNITY JOIN TASKS\n\nJoin a community, then return here and press Verify.\n\n"
         for task in task_rows:
-            task_text += f"🔹 {task['title']}\n\n"
-            task_buttons.append([InlineKeyboardButton(f"🔗 Join: {task['title'][:40]}", url=task["link"])])
+            with connect() as db:
+                claim = db.execute("SELECT status FROM task_claims WHERE task_id=? AND user_id=?", (task["id"], uid)).fetchone()
+            task_text += f"🔹 {task['title']} — {'✅ Completed' if claim else 'Not completed'}\n\n"
+            task_buttons.append([InlineKeyboardButton(f"🔗 Join: {task['title'][:35]}", url=task["link"])])
+            if not claim:
+                task_buttons.append([InlineKeyboardButton(f"✅ Verify: {task['title'][:32]}", callback_data=f"task_verify:{task['id']}")])
         task_buttons.append([InlineKeyboardButton("⬅️ Back to Menu", callback_data="back")])
         await safe_edit(query, task_text, InlineKeyboardMarkup(task_buttons))
         return
@@ -1273,6 +1285,43 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         ctx.user_data["mode"] = "add_vouch"
         await safe_edit(query, "⭐ Send the vouch text to add.")
+        return
+
+    if data.startswith("task_verify:"):
+        try:
+            task_id = int(data.split(":", 1)[1])
+        except ValueError:
+            await query.answer("Invalid task.", show_alert=True)
+            return
+        with connect() as db:
+            task = db.execute("SELECT id, title, link FROM tasks WHERE id=?", (task_id,)).fetchone()
+            existing = db.execute("SELECT id FROM task_claims WHERE task_id=? AND user_id=?", (task_id, uid)).fetchone()
+        if not task:
+            await query.answer("This task is no longer available.", show_alert=True)
+            return
+        if existing:
+            await query.answer("You have already completed this task.", show_alert=True)
+            return
+        import re
+        match = re.match(r"^https://(?:t\.me|telegram\.me)/([A-Za-z0-9_]{5,})/?$", task["link"])
+        if not match:
+            await query.answer("This task uses a private invite link. Ask the admin to add the public channel username for verification.", show_alert=True)
+            return
+        chat_ref = "@" + match.group(1)
+        try:
+            member = await ctx.bot.get_chat_member(chat_ref, uid)
+        except Exception as exc:
+            logging.warning("Task membership check failed for task %s: %s", task_id, exc)
+            await query.answer("I cannot verify this channel. The bot must be an admin in it. Please contact support.", show_alert=True)
+            return
+        if member.status not in ("member", "administrator", "creator"):
+            await query.answer("You have not joined this channel yet. Join first, then verify again.", show_alert=True)
+            return
+        with connect() as db:
+            db.execute("INSERT OR IGNORE INTO task_claims(task_id,user_id,status,created) VALUES(?,?,?,?)",
+                       (task_id, uid, "COMPLETED", datetime.utcnow().isoformat()))
+        await query.answer("Membership verified!")
+        await safe_edit(query, f"✅ TASK COMPLETED\n\n{task['title']}\n\nYour membership has been verified. Any reward must be reviewed and paid manually by the admin.", InlineKeyboardMarkup([[InlineKeyboardButton("📋 Back to Tasks", callback_data="tasks")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="back")]]))
         return
 
     if data == "admin_tasks":
