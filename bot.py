@@ -72,14 +72,13 @@ VERIFICATION_CHANNELS = [
 ]
 DEFAULT_JOIN_VERIFICATION = (
     "🎉 Welcome to TON/GRAM Exchange!\n\n"
-    "We're happy to have you here!\n\n"
-    "🚀 Step 1: Open this bot and press START to activate your account.\n\n"
-    "📢 Step 2: Join both official Telegram channels using the buttons below.\n\n"
-    "🔗 Channel 1: https://t.me/+Qt3rBcjY358zNzM0\n\n"
+    "🤖 Discover the features and services available through our official bot.\n\n"
+    "🚀 Tap START below to open the bot and get started.\n\n"
+    "📢 To complete verification, join both official Telegram channels:\n\n"
+    "🔗 Channel 1: https://t.me/+Qt3rBcjY358zNzM0\n"
     "🔗 Channel 2: https://t.me/+f2hvfkO2bAYwYWRk\n\n"
-    "✅ Step 3: Return to the bot and tap Verify Membership.\n\n"
-    "Your group join request will be approved automatically once both channel memberships are confirmed.\n\n"
-    "Welcome aboard! 🎉"
+    "✅ After joining both channels, return and tap Verify Membership.\n\n"
+    "Your join request will be approved automatically after your memberships are confirmed."
 )
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
@@ -751,9 +750,6 @@ async def admin_command(update, ctx):
             )
         ],
 
-        [
-            InlineKeyboardButton("✉️ Join Welcome Message", callback_data="admin_join_welcome")
-        ],
         [
             InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")
         ],
@@ -1433,7 +1429,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
             return
-        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("✉️ Join Welcome Message", callback_data="admin_join_welcome")], [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
+        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
         await safe_edit(query, "🛠️ TON/GRAM EXCHANGE ADMIN PANEL", keyboard)
         return
 
