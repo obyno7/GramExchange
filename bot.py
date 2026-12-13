@@ -368,7 +368,7 @@ async def notify_admin(ctx, oid):
         [
             InlineKeyboardButton(
                 "👀 Review escrow request" if o["kind"] == "ESCROW" else ("💵 Confirm Stars & Release USDT" if o["kind"] == "SELL_STARS" else "✅ Approve"),
-                callback_data=f"order_view:{oid}" if o["kind"] == "ESCROW" else f"approve:{oid}"
+                callback_data=f"view:{oid}" if o["kind"] == "ESCROW" else f"approve:{oid}"
             ),
             InlineKeyboardButton("❌ Reject", callback_data=f"reject:{oid}")
         ]
