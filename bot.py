@@ -302,7 +302,7 @@ async def notify_admin(ctx, oid):
 
         [
             InlineKeyboardButton(
-                "✅ Approve",
+                "💵 Confirm Stars Received & Credit USDT" if o["kind"] == "SELL_STARS" else "✅ Approve",
                 callback_data=f"approve:{oid}"
             ),
 
@@ -321,7 +321,7 @@ async def notify_admin(ctx, oid):
         f"Telegram ID: {o['user_id']}\n"
         f"Details: {o['details']}\n"
         f"Amount: {o['amount']}\n"
-        f"Status: {o['status']}\n"
+        f"Status: {'⏳ Awaiting Stars from customer' if o['kind'] == 'SELL_STARS' and str(o['status']).upper() == 'PENDING' else o['status']}\n"
         f"Reference: {o['reference'] or 'Not submitted'}"
     )
 
@@ -1061,7 +1061,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         buttons = [
             [
                 InlineKeyboardButton(
-                    "✅ Approve",
+                    "💵 Confirm Stars Received & Credit USDT" if order["kind"] == "SELL_STARS" else "✅ Approve",
                     callback_data=f"approve:{oid}"
                 ),
                 InlineKeyboardButton(
@@ -1129,7 +1129,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 chat_id=order["user_id"],
                 text=(
                     f"✅ ORDER #{oid} APPROVED\n\n"
-                    "Your order has been approved by the admin."
+                    + (f"Your {order['details']} have been received and your USDT balance has been credited with ${Decimal(order['amount']):.2f}." if order["kind"] == "SELL_STARS" else "Your order has been approved by the admin.")
                 )
             )
         except Exception:
@@ -1137,7 +1137,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
         await safe_edit(
             query,
-            f"✅ Order #{oid} has been approved."
+            f"✅ Order #{oid} approved. " + ("Stars receipt confirmed; USDT balance credited." if order["kind"] == "SELL_STARS" else "")
         )
         return
 
