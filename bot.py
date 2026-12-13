@@ -638,7 +638,10 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"{wallet_address}\n\n"
             "📋 Tap the button below to copy the wallet address.\n"
             "🔒 Before sending, double-check the address and make sure "
-            "you are using the TON network.",
+            "you are using the TON network.\\n\\n"
+            "⚡ TON network transactions are confirmed automatically on-chain "
+            "once processed by the network. This does not mean the bot "
+            "automatically approves or credits a transfer.",
             InlineKeyboardMarkup([
                 [InlineKeyboardButton(
                     "📋 Copy Wallet Address",
