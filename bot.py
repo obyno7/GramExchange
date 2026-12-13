@@ -365,19 +365,13 @@ async def notify_admin(ctx, oid):
     )
 
     keyboard = InlineKeyboardMarkup([
-
         [
             InlineKeyboardButton(
-                "💵 Confirm Stars & Release USDT" if o["kind"] == "SELL_STARS" else "✅ Approve",
-                callback_data=f"approve:{oid}"
+                "👀 Review escrow request" if o["kind"] == "ESCROW" else ("💵 Confirm Stars & Release USDT" if o["kind"] == "SELL_STARS" else "✅ Approve"),
+                callback_data=f"order_view:{oid}" if o["kind"] == "ESCROW" else f"approve:{oid}"
             ),
-
-            InlineKeyboardButton(
-                "❌ Reject",
-                callback_data=f"reject:{oid}"
-            )
+            InlineKeyboardButton("❌ Reject", callback_data=f"reject:{oid}")
         ]
-
     ])
 
     message = (
@@ -931,15 +925,52 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # --------------------------------------
 
     if data == "escrow":
-        ctx.user_data["mode"] = "escrow"
+        ctx.user_data.clear()
+        ctx.user_data["mode"] = "escrow_role"
+        await safe_edit(query, "🤝 USDT ESCROW ON TON\n\nChoose your role in this transaction:",
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("🛒 I am the BUYER", callback_data="escrow_role:buyer")],
+                [InlineKeyboardButton("💼 I am the SELLER", callback_data="escrow_role:seller")],
+                [InlineKeyboardButton("❌ Cancel", callback_data="menu")]
+            ]))
+        return
 
-        await safe_edit(
-            query,
-            "🤝 ESCROW REQUEST\n\n"
-            "Describe the transaction you want protected.\n\n"
-            "Include the item, amount and the other party's Telegram username.\n\n"
-            "The admin will review your request. This bot does not automatically hold funds."
-        )
+    if data.startswith("escrow_role:"):
+        role = data.split(":", 1)[1]
+        if role not in ("buyer", "seller"):
+            await query.answer("Invalid role.", show_alert=True)
+            return
+        ctx.user_data.clear()
+        ctx.user_data["mode"] = "escrow_description"
+        ctx.user_data["escrow_role"] = role
+        await safe_edit(query, "Describe the item or service being traded.")
+        return
+
+    if data == "escrow_confirm":
+        draft = ctx.user_data.get("escrow_draft")
+        if not draft:
+            ctx.user_data.clear()
+            await safe_edit(query, "Your escrow quote expired. Please start again.", back_menu())
+            return
+        oid = create_order(uid, "ESCROW",
+            (f"Role: {draft['role']}\\nDescription: {draft['description']}\\n"
+             f"Counterparty: {draft['counterparty']}\\nBase amount: ${draft['base']:.2f} USDT\\n"
+             f"Buyer fee: ${draft['buyer_fee']:.2f}\\nSeller fee: ${draft['seller_fee']:.2f}\\n"
+             f"Total platform fee: ${draft['total_fee']:.2f}\\nBuyer deposit: ${draft['buyer_deposit']:.2f}\\n"
+             f"Seller receives: ${draft['seller_receives']:.2f}\\nNetwork: TON"),
+            str(draft["base"]))
+        ctx.user_data.clear()
+        await safe_edit(query,
+            f"✅ ESCROW REQUEST SUBMITTED\\n\\nReference: #{oid}\\n"
+            "An admin will review the details and contact you with next steps. "
+            "Do not send USDT until an admin confirms the instructions. "
+            "Deposits and payouts are manually verified and handled by admins.", back_menu())
+        await notify_admin(ctx, oid)
+        return
+
+    if data == "escrow_cancel":
+        ctx.user_data.clear()
+        await safe_edit(query, "Escrow request cancelled.", back_menu())
         return
 
     # --------------------------------------
@@ -1645,23 +1676,54 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # ESCROW REQUEST
     # --------------------------------------
 
-    if mode == "escrow":
-        oid = create_order(
-            uid,
-            "ESCROW",
-            text,
-            "0"
-        )
+    if mode == "escrow_description":
+        ctx.user_data["escrow_description"] = text[:500]
+        ctx.user_data["mode"] = "escrow_counterparty"
+        await message.reply_text("Send the other party's Telegram username (for example @username).")
+        return
 
-        ctx.user_data.clear()
+    if mode == "escrow_counterparty":
+        if not text.startswith("@") or len(text) < 3:
+            await message.reply_text("Please enter a Telegram username starting with @.")
+            return
+        ctx.user_data["escrow_counterparty"] = text[:64]
+        ctx.user_data["mode"] = "escrow_amount"
+        await message.reply_text("Enter the transaction base amount in USDT (numbers only, minimum $1).")
+        return
 
+    if mode == "escrow_amount":
+        try:
+            base = Decimal(text.replace(",", "").replace("$", "").strip()).quantize(Decimal("0.01"))
+            if base < Decimal("1") or base > Decimal("1000000"):
+                raise ValueError
+        except Exception:
+            await message.reply_text("Enter a valid amount from 1 to 1,000,000 USDT.")
+            return
+        total_fee = max((base * Decimal("0.05")).quantize(Decimal("0.01")), Decimal("1.00"))
+        buyer_fee = (total_fee / 2).quantize(Decimal("0.01"))
+        seller_fee = total_fee - buyer_fee
+        buyer_deposit = base + buyer_fee
+        seller_receives = base - seller_fee
+        ctx.user_data["escrow_draft"] = {
+            "role": ctx.user_data.get("escrow_role", "buyer"),
+            "description": ctx.user_data.get("escrow_description", ""),
+            "counterparty": ctx.user_data.get("escrow_counterparty", ""),
+            "base": base, "buyer_fee": buyer_fee, "seller_fee": seller_fee,
+            "total_fee": total_fee, "buyer_deposit": buyer_deposit,
+            "seller_receives": seller_receives
+        }
+        ctx.user_data["mode"] = "escrow_confirm"
         await message.reply_text(
-            f"🤝 ESCROW REQUEST SUBMITTED\n\n"
-            f"Reference: #{oid}\n"
-            "The admin will review your request."
-        )
-
-        await notify_admin(ctx, oid)
+            "🧾 ESCROW FEE QUOTE\\n\\n"
+            f"Transaction value: ${base:.2f} USDT\\nBuyer fee: ${buyer_fee:.2f} (2.5% share)\\n"
+            f"Seller fee: ${seller_fee:.2f} (2.5% share)\\nTotal platform fee: ${total_fee:.2f}\\n\\n"
+            f"Buyer pays: ${buyer_deposit:.2f} USDT\\nSeller receives: ${seller_receives:.2f} USDT\\n\\n"
+            "The total fee is 5%, with a $1 minimum, split equally. This is a quote only. "
+            "No funds are held by the bot. Admins manually verify deposits and handle payouts/refunds.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("✅ Confirm escrow request", callback_data="escrow_confirm")],
+                [InlineKeyboardButton("❌ Cancel", callback_data="escrow_cancel")]
+            ]))
         return
 
     # --------------------------------------
