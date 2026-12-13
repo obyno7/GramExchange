@@ -1,1 +1,1470 @@
+import os
+import sqlite3
+import logging
+from datetime import datetime, date
+from decimal import Decimal
 
+from dotenv import load_dotenv
+from telegram import (
+    Update,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup
+)
+from telegram.ext import (
+    ApplicationBuilder,
+    CommandHandler,
+    CallbackQueryHandler,
+    MessageHandler,
+    ContextTypes,
+    filters
+)
+
+load_dotenv()
+
+BOT_TOKEN = os.getenv("BOT_TOKEN", "")
+ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
+
+SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
+VOUCH_CHANNEL = os.getenv("VOUCH_CHANNEL", "@TonGramVouches")
+
+PAYMENT_INFO = os.getenv(
+    "PAYMENT_INSTRUCTIONS",
+    "Contact admin for payment instructions."
+)
+
+RATE = Decimal("0.0111")
+BONUS = Decimal("0.03")
+BONUS_MIN = 50
+
+NAIRA_RATE = Decimal("1550")
+
+BUY_PACKAGES = {
+    50: Decimal("0.86"),
+    100: Decimal("1.73"),
+    500: Decimal("8.64"),
+    1000: Decimal("17.28"),
+    2500: Decimal("43.20")
+}
+
+PREMIUM_PACKAGES = {
+    "3 Months": Decimal("12.00"),
+    "6 Months": Decimal("20.00"),
+    "12 Months": Decimal("35.00")
+}
+
+DB_FILE = os.getenv(
+    "DB_PATH",
+    "exchange.sqlite3"
+)
+
+logging.basicConfig(level=logging.INFO)
+
+
+# DATABASE
+
+def connect():
+    conn = sqlite3.connect(DB_FILE)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with connect() as conn:
+
+        conn.executescript("""
+        CREATE TABLE IF NOT EXISTS users(
+            id INTEGER PRIMARY KEY,
+            username TEXT DEFAULT '',
+            balance TEXT DEFAULT '0',
+            referrals INTEGER DEFAULT 0,
+            ref_by INTEGER,
+            daily TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS orders(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            kind TEXT,
+            details TEXT,
+            amount TEXT,
+            status TEXT DEFAULT 'PENDING',
+            reference TEXT DEFAULT '',
+            created TEXT
+        );
+
+        CREATE TABLE IF NOT EXISTS vouches(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            body TEXT
+        );
+        """)
+
+
+def ensure_user(u):
+
+    with connect() as conn:
+
+        conn.execute(
+            "INSERT OR IGNORE INTO users(id,username) VALUES(?,?)",
+            (u.id, u.username or "")
+        )
+
+        conn.execute(
+            "UPDATE users SET username=? WHERE id=?",
+            (u.username or "", u.id)
+        )
+
+
+def get_user(uid):
+
+    with connect() as conn:
+
+        return conn.execute(
+            "SELECT * FROM users WHERE id=?",
+            (uid,)
+        ).fetchone()
+
+
+def create_order(uid, kind, details, amount="0"):
+
+    with connect() as conn:
+
+        cur = conn.execute(
+            """INSERT INTO orders
+            (user_id,kind,details,amount,created)
+            VALUES(?,?,?,?,?)""",
+            (
+                uid,
+                kind,
+                details,
+                str(amount),
+                datetime.utcnow().isoformat()
+            )
+        )
+
+        return cur.lastrowid
+
+
+def get_order(oid):
+
+    with connect() as conn:
+
+        return conn.execute(
+            "SELECT * FROM orders WHERE id=?",
+            (oid,)
+        ).fetchone()
+
+
+def is_admin(uid):
+
+    return ADMIN_ID != 0 and uid == ADMIN_ID
+
+
+# MAIN MENU
+
+def main_menu():
+
+    keyboard = [
+
+        [
+            InlineKeyboardButton(
+                "⭐ Sell Stars",
+                callback_data="sell_menu"
+            ),
+            InlineKeyboardButton(
+                "⭐ Buy Stars",
+                callback_data="buy_menu"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "💎 Premium",
+                callback_data="premium_menu"
+            ),
+            InlineKeyboardButton(
+                "🕒 My Orders",
+                callback_data="my_orders"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "💵 Buy with Naira",
+                callback_data="naira_menu"
+            ),
+            InlineKeyboardButton(
+                "🛡️ Escrow",
+                callback_data="escrow"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "🏆 Leaderboard",
+                callback_data="leaderboard"
+            ),
+            InlineKeyboardButton(
+                "🎁 Daily Bonus",
+                callback_data="daily"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "👥 Referral",
+                callback_data="referral"
+            ),
+            InlineKeyboardButton(
+                "📋 Tasks",
+                callback_data="tasks"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "⭐ Vouches",
+                callback_data="vouches"
+            ),
+            InlineKeyboardButton(
+                "💬 Support",
+                callback_data="support"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "📖 FAQ",
+                callback_data="faq"
+            ),
+            InlineKeyboardButton(
+                "ℹ️ About Us",
+                callback_data="about"
+            )
+        ]
+
+    ]
+
+    return InlineKeyboardMarkup(keyboard)
+
+
+def back_menu():
+
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(
+                "⬅️ Back to Menu",
+                callback_data="menu"
+            )
+        ]
+    ])
+
+
+def reference_button(order_id):
+
+    return InlineKeyboardMarkup([
+
+        [
+            InlineKeyboardButton(
+                "🧾 Submit Payment Reference",
+                callback_data=f"ref:{order_id}"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "⬅️ Menu",
+                callback_data="menu"
+            )
+        ]
+
+    ])
+  # ADMIN NOTIFICATION
+
+async def notify_admin(ctx, oid):
+
+    if not ADMIN_ID:
+        return
+
+    o = get_order(oid)
+
+    if not o:
+        return
+
+    u = get_user(o["user_id"])
+
+    username = (
+        "@" + u["username"]
+        if u["username"]
+        else "No username"
+    )
+
+    keyboard = InlineKeyboardMarkup([
+
+        [
+            InlineKeyboardButton(
+                "✅ Approve",
+                callback_data=f"approve:{oid}"
+            ),
+
+            InlineKeyboardButton(
+                "❌ Reject",
+                callback_data=f"reject:{oid}"
+            )
+        ]
+
+    ])
+
+    message = (
+        f"🆕 NEW ORDER #{oid}\n\n"
+        f"Type: {o['kind']}\n"
+        f"User: {username}\n"
+        f"Telegram ID: {o['user_id']}\n"
+        f"Details: {o['details']}\n"
+        f"Amount: {o['amount']}\n"
+        f"Status: {o['status']}\n"
+        f"Reference: {o['reference'] or 'Not submitted'}"
+    )
+
+    try:
+
+        await ctx.bot.send_message(
+            ADMIN_ID,
+            message,
+            reply_markup=keyboard
+        )
+
+    except Exception:
+
+        logging.exception("Admin notification failed")
+
+
+# CREATE ORDER
+
+async def make_order(
+    update,
+    ctx,
+    kind,
+    details,
+    amount="0"
+):
+
+    uid = update.effective_user.id
+
+    oid = create_order(
+        uid,
+        kind,
+        details,
+        amount
+    )
+
+    await update.effective_message.reply_text(
+
+        f"✅ ORDER CREATED\n\n"
+        f"Order ID: #{oid}\n"
+        f"Type: {kind}\n"
+        f"Details: {details}\n"
+        f"Amount: {amount}\n"
+        f"Status: PENDING\n\n"
+        f"{PAYMENT_INFO}\n\n"
+        "Submit your transaction reference below.\n"
+        "Admin verification is required.",
+
+        reply_markup=reference_button(oid)
+
+    )
+
+    await notify_admin(ctx, oid)
+
+
+# START COMMAND
+
+async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+
+    tg_user = update.effective_user
+
+    ensure_user(tg_user)
+
+    # REFERRAL SYSTEM
+
+    if ctx.args and ctx.args[0].startswith("ref_"):
+
+        try:
+
+            referrer = int(ctx.args[0][4:])
+
+            if referrer != tg_user.id:
+
+                with connect() as conn:
+
+                    current = conn.execute(
+                        "SELECT ref_by FROM users WHERE id=?",
+                        (tg_user.id,)
+                    ).fetchone()
+
+                    exists = conn.execute(
+                        "SELECT id FROM users WHERE id=?",
+                        (referrer,)
+                    ).fetchone()
+
+                    if current and not current["ref_by"] and exists:
+
+                        conn.execute(
+                            "UPDATE users SET ref_by=? WHERE id=?",
+                            (referrer, tg_user.id)
+                        )
+
+                        conn.execute(
+                            "UPDATE users SET referrals=referrals+1 WHERE id=?",
+                            (referrer,)
+                        )
+
+        except ValueError:
+
+            pass
+
+    user = get_user(tg_user.id)
+
+    balance = Decimal(user["balance"])
+
+    await update.message.reply_text(
+
+        f"👋 Welcome to Ton/Gram Exchange!\n\n"
+        f"⭐ Sell Stars\n"
+        f"⭐ Buy Stars\n"
+        f"💎 Premium\n"
+        f"🛡️ Escrow\n\n"
+        f"Rate: ${RATE} per Star\n"
+        f"Your USDT Balance: ${balance:.2f}\n\n"
+        "👇 Choose an option:",
+
+        reply_markup=main_menu()
+
+    )
+
+
+# ADMIN COMMAND
+
+async def admin_command(update, ctx):
+
+    if not is_admin(update.effective_user.id):
+
+        await update.message.reply_text(
+            "⛔ Admin access only."
+        )
+
+        return
+
+    keyboard = InlineKeyboardMarkup([
+
+        [
+            InlineKeyboardButton(
+                "📥 Pending Orders",
+                callback_data="admin_pending"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "📊 Statistics",
+                callback_data="admin_stats"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "📢 Broadcast",
+                callback_data="admin_broadcast"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "⭐ Add Vouch",
+                callback_data="admin_vouch"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "⬅️ Main Menu",
+                callback_data="menu"
+            )
+        ]
+
+    ])
+
+    await update.message.reply_text(
+        "🛠️ TON/GRAM EXCHANGE ADMIN PANEL",
+        reply_markup=keyboard
+    )
+
+
+# MY ORDERS COMMAND
+
+async def orders_command(update, ctx):
+
+    uid = update.effective_user.id
+
+    ensure_user(update.effective_user)
+
+    with connect() as conn:
+
+        rows = conn.execute(
+
+            """
+            SELECT * FROM orders
+            WHERE user_id=?
+            ORDER BY id DESC
+            LIMIT 10
+            """,
+
+            (uid,)
+
+        ).fetchall()
+
+    if not rows:
+
+        await update.message.reply_text(
+            "You have no orders yet.",
+            reply_markup=back_menu()
+        )
+
+        return
+
+    message = "🕒 YOUR ORDERS\n\n"
+
+    for o in rows:
+
+        message += (
+            f"#{o['id']} — {o['kind']}\n"
+            f"Details: {o['details']}\n"
+            f"Status: {o['status']}\n\n"
+        )
+
+    await update.message.reply_text(
+        message,
+        reply_markup=back_menu()
+    )
+
+
+# HELP COMMAND
+
+async def help_command(update, ctx):
+
+    await update.message.reply_text(
+
+        "📖 HELP\n\n"
+        "/start - Open shop\n"
+        "/orders - View orders\n"
+        "/admin - Admin panel\n"
+        "/help - Help information"
+
+  )
+  # ==========================================
+# PART 3: BUTTON HANDLER AND APP FEATURES
+# ==========================================
+
+from telegram.error import BadRequest
+
+
+async def safe_edit(query, text, reply_markup=None):
+    """Edit a Telegram message without crashing if nothing changed."""
+    try:
+        await query.edit_message_text(
+            text=text,
+            reply_markup=reply_markup
+        )
+    except BadRequest:
+        pass
+
+
+async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    uid = query.from_user.id
+    data = query.data
+
+    ensure_user(query.from_user)
+
+    # --------------------------------------
+    # MAIN MENU
+    # --------------------------------------
+
+    if data == "back":
+        ctx.user_data.clear()
+        await safe_edit(
+            query,
+            "🏠 TON/GRAM EXCHANGE\n\nChoose an option below:",
+            main_menu()
+        )
+        return
+
+    # --------------------------------------
+    # SELL STARS
+    # --------------------------------------
+
+    if data == "sell_menu":
+        ctx.user_data["mode"] = "sell"
+        await safe_edit(
+            query,
+            "⭐ SELL YOUR TELEGRAM STARS\n\n"
+            "Enter the number of Telegram Stars you want to sell.\n\n"
+            f"Rate: ${RATE} per Star\n"
+            f"Bonus: {BONUS * 100}% for orders of {BONUS_MIN} Stars or more.\n\n"
+            "Send only the amount as a number."
+        )
+        return
+
+    # --------------------------------------
+    # BUY STARS
+    # --------------------------------------
+
+    if data == "buy_menu":
+        buttons = []
+
+        for quantity, price in BUY_PACKAGES.items():
+            buttons.append([
+                InlineKeyboardButton(
+                    f"⭐ {quantity} Stars — ${price}",
+                    callback_data=f"buy:{quantity}"
+                )
+            ])
+
+        buttons.append([
+            InlineKeyboardButton("⬅️ Back", callback_data="back")
+        ])
+
+        await safe_edit(
+            query,
+            "🛒 BUY TELEGRAM STARS\n\n"
+            "Choose the package you want.\n"
+            "Payment and delivery are handled manually by the admin.",
+            InlineKeyboardMarkup(buttons)
+        )
+        return
+
+    if data.startswith("buy:"):
+        quantity = int(data.split(":")[1])
+
+        if quantity not in BUY_PACKAGES:
+            await query.answer("Invalid package.", show_alert=True)
+            return
+
+        price = BUY_PACKAGES[quantity]
+
+        oid = create_order(
+            uid,
+            "BUY_STARS",
+            f"{quantity} Telegram Stars",
+            str(price)
+        )
+
+        await safe_edit(
+            query,
+            f"⭐ BUY ORDER CREATED\n\n"
+            f"Quantity: {quantity} Stars\n"
+            f"Price: ${price}\n"
+            f"Order ID: #{oid}\n\n"
+            f"Payment instructions:\n{PAYMENT_INFO}\n\n"
+            "After payment, send your payment reference to the bot."
+        )
+
+        await notify_admin(ctx, oid)
+        return
+
+    # --------------------------------------
+    # PREMIUM
+    # --------------------------------------
+
+    if data == "premium_menu":
+        buttons = []
+
+        for period, price in PREMIUM_PACKAGES.items():
+            buttons.append([
+                InlineKeyboardButton(
+                    f"💎 {period} — ${price}",
+                    callback_data=f"premium:{period}"
+                )
+            ])
+
+        buttons.append([
+            InlineKeyboardButton("⬅️ Back", callback_data="back")
+        ])
+
+        await safe_edit(
+            query,
+            "💎 TON/GRAM PREMIUM\n\n"
+            "Choose your subscription period.\n"
+            "Premium activation is handled manually after payment approval.",
+            InlineKeyboardMarkup(buttons)
+        )
+        return
+
+    if data.startswith("premium:"):
+        period = data.split(":", 1)[1]
+
+        if period not in PREMIUM_PACKAGES:
+            await query.answer("Invalid subscription.", show_alert=True)
+            return
+
+        price = PREMIUM_PACKAGES[period]
+
+        oid = create_order(
+            uid,
+            "PREMIUM",
+            f"Premium subscription: {period}",
+            str(price)
+        )
+
+        await safe_edit(
+            query,
+            f"💎 PREMIUM ORDER CREATED\n\n"
+            f"Plan: {period}\n"
+            f"Price: ${price}\n"
+            f"Order ID: #{oid}\n\n"
+            f"Payment instructions:\n{PAYMENT_INFO}\n\n"
+            "Send your payment reference after payment."
+        )
+
+        await notify_admin(ctx, oid)
+        return
+
+    # --------------------------------------
+    # MY ORDERS
+    # --------------------------------------
+
+    if data == "my_orders":
+        with connect() as db:
+            rows = db.execute(
+                "SELECT * FROM orders WHERE user_id=? "
+                "ORDER BY id DESC LIMIT 10",
+                (uid,)
+            ).fetchall()
+
+        if not rows:
+            await safe_edit(
+                query,
+                "📦 You have no orders yet.",
+                back_menu()
+            )
+            return
+
+        message = "📦 YOUR RECENT ORDERS\n\n"
+
+        for order in rows:
+            message += (
+                f"Order: #{order['id']}\n"
+                f"Type: {order['kind']}\n"
+                f"Details: {order['details']}\n"
+                f"Amount: ${order['amount']}\n"
+                f"Status: {order['status']}\n"
+                "--------------------\n"
+            )
+
+        await safe_edit(query, message, back_menu())
+        return
+
+    # --------------------------------------
+    # NAIRA CONVERTER
+    # --------------------------------------
+
+    if data == "naira_menu":
+        await safe_edit(
+            query,
+            "🇳🇬 NAIRA CONVERTER\n\n"
+            f"Current display rate: ₦{NAIRA_RATE} = $1\n\n"
+            "Send the USD amount you want to convert into Naira."
+        )
+        ctx.user_data["mode"] = "naira"
+        return
+
+    # --------------------------------------
+    # ESCROW
+    # --------------------------------------
+
+    if data == "escrow":
+        ctx.user_data["mode"] = "escrow"
+
+        await safe_edit(
+            query,
+            "🤝 ESCROW REQUEST\n\n"
+            "Describe the transaction you want protected.\n\n"
+            "Include the item, amount and the other party's Telegram username.\n\n"
+            "The admin will review your request. This bot does not automatically hold funds."
+        )
+        return
+
+    # --------------------------------------
+    # LEADERBOARD
+    # --------------------------------------
+
+    if data == "leaderboard":
+        with connect() as db:
+            users = db.execute(
+                "SELECT username, referrals FROM users "
+                "ORDER BY referrals DESC LIMIT 10"
+            ).fetchall()
+
+        message = "🏆 REFERRAL LEADERBOARD\n\n"
+
+        if not users:
+            message += "No referrals yet."
+        else:
+            for number, user in enumerate(users, start=1):
+                name = user["username"] or "Telegram User"
+                message += (
+                    f"{number}. @{name} — "
+                    f"{user['referrals']} referrals\n"
+                )
+
+        await safe_edit(query, message, back_menu())
+        return
+
+    # --------------------------------------
+    # DAILY CHECK-IN
+    # --------------------------------------
+
+    if data == "daily":
+        today = date.today().isoformat()
+
+        with connect() as db:
+            user = db.execute(
+                "SELECT daily FROM users WHERE id=?",
+                (uid,)
+            ).fetchone()
+
+            if user and user["daily"] == today:
+                await query.answer(
+                    "You have already checked in today.",
+                    show_alert=True
+                )
+                return
+
+            db.execute(
+                "UPDATE users SET daily=? WHERE id=?",
+                (today, uid)
+            )
+
+        await safe_edit(
+            query,
+            "✅ DAILY CHECK-IN COMPLETE!\n\n"
+            "You have successfully checked in today.\n"
+            "Check back tomorrow for another check-in."
+        )
+        return
+
+    # --------------------------------------
+    # REFERRAL
+    # --------------------------------------
+
+    if data == "referral":
+        bot = await ctx.bot.get_me()
+        link = f"https://t.me/{bot.username}?start=ref_{uid}"
+
+        with connect() as db:
+            user = db.execute(
+                "SELECT referrals FROM users WHERE id=?",
+                (uid,)
+            ).fetchone()
+
+        referrals = user["referrals"] if user else 0
+
+        await safe_edit(
+            query,
+            "👥 YOUR REFERRAL PROGRAM\n\n"
+            f"Your referrals: {referrals}\n\n"
+            "Share your personal referral link:\n"
+            f"{link}\n\n"
+            "Referral tracking is enabled."
+        )
+        return
+
+    # --------------------------------------
+    # TASKS
+    # --------------------------------------
+
+    if data == "tasks":
+        await safe_edit(
+            query,
+            "📋 AVAILABLE TASKS\n\n"
+            "1. Invite friends using your referral link.\n"
+            "2. Stay active in the exchange community.\n"
+            "3. Follow the official updates channel.\n\n"
+            "Task rewards are not automatically credited."
+        )
+        return
+
+    # --------------------------------------
+    # VOUCHES
+    # --------------------------------------
+
+    if data == "vouches":
+        await safe_edit(
+            query,
+            f"⭐ CUSTOMER VOUCHES\n\n"
+            f"Visit our vouch channel: {VOUCH_CHANNEL}"
+        )
+        return
+
+    # --------------------------------------
+    # SUPPORT
+    # --------------------------------------
+
+    if data == "support":
+        username = SUPPORT.lstrip("@")
+
+        await safe_edit(
+            query,
+            "🆘 CUSTOMER SUPPORT\n\n"
+            f"Contact our support team: @{username}"
+        )
+        return
+
+    # --------------------------------------
+    # FAQ
+    # --------------------------------------
+
+    if data == "faq":
+        await safe_edit(
+            query,
+            "❓ FREQUENTLY ASKED QUESTIONS\n\n"
+            "1. How do I buy Stars?\n"
+            "Choose Buy Stars and select a package.\n\n"
+            "2. How do I sell Stars?\n"
+            "Choose Sell Stars and enter your amount.\n\n"
+            "3. How are orders approved?\n"
+            "An admin reviews each order manually.\n\n"
+            "4. How do I contact support?\n"
+            "Use the Support button in the main menu."
+        )
+        return
+
+    # --------------------------------------
+    # ABOUT
+    # --------------------------------------
+
+    if data == "about":
+        await safe_edit(
+            query,
+            "ℹ️ ABOUT TON/GRAM EXCHANGE\n\n"
+            "Ton/Gram Exchange is a Telegram-based exchange service "
+            "for buying and selling Telegram Stars.\n\n"
+            "Orders are reviewed manually by the admin."
+        )
+        return
+
+    # --------------------------------------
+    # ORDER PAYMENT REFERENCE
+    # --------------------------------------
+
+    if data.startswith("ref:"):
+        oid = int(data.split(":")[1])
+        order = get_order(oid)
+
+        if not order or order["user_id"] != uid:
+            await query.answer(
+                "This order does not belong to you.",
+                show_alert=True
+            )
+            return
+
+        if order["status"] != "pending":
+            await query.answer(
+                "This order is no longer pending.",
+                show_alert=True
+            )
+            return
+
+        ctx.user_data["mode"] = "reference"
+        ctx.user_data["order_id"] = oid
+
+        await safe_edit(
+            query,
+            f"🧾 PAYMENT REFERENCE\n\n"
+            f"Order: #{oid}\n\n"
+            "Send your payment reference or transaction details now."
+        )
+        return
+
+    # --------------------------------------
+    # ADMIN: VIEW PENDING ORDERS
+    # --------------------------------------
+
+    if data == "admin_orders":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+
+        with connect() as db:
+            rows = db.execute(
+                "SELECT * FROM orders WHERE status='pending' "
+                "ORDER BY id DESC LIMIT 20"
+            ).fetchall()
+
+        if not rows:
+            await safe_edit(query, "✅ No pending orders.")
+            return
+
+        message = "📋 PENDING ORDERS\n\n"
+
+        buttons = []
+
+        for order in rows:
+            message += (
+                f"Order #{order['id']} — {order['kind']}\n"
+                f"Amount: ${order['amount']}\n"
+                f"Details: {order['details']}\n"
+                "--------------------\n"
+            )
+
+            buttons.append([
+                InlineKeyboardButton(
+                    f"View #{order['id']}",
+                    callback_data=f"view:{order['id']}"
+                )
+            ])
+
+        await safe_edit(
+            query,
+            message,
+            InlineKeyboardMarkup(buttons)
+        )
+        return
+
+    # --------------------------------------
+    # ADMIN: VIEW ORDER
+    # --------------------------------------
+
+    if data.startswith("view:"):
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+
+        oid = int(data.split(":")[1])
+        order = get_order(oid)
+
+        if not order:
+            await query.answer("Order not found.", show_alert=True)
+            return
+
+        message = (
+            f"📦 ORDER #{oid}\n\n"
+            f"User ID: {order['user_id']}\n"
+            f"Type: {order['kind']}\n"
+            f"Details: {order['details']}\n"
+            f"Amount: ${order['amount']}\n"
+            f"Reference: {order['reference'] or 'Not submitted'}\n"
+            f"Status: {order['status']}"
+        )
+
+        buttons = [
+            [
+                InlineKeyboardButton(
+                    "✅ Approve",
+                    callback_data=f"approve:{oid}"
+                ),
+                InlineKeyboardButton(
+                    "❌ Reject",
+                    callback_data=f"reject:{oid}"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    "⬅️ Pending orders",
+                    callback_data="admin_orders"
+                )
+            ]
+        ]
+
+        await safe_edit(
+            query,
+            message,
+            InlineKeyboardMarkup(buttons)
+        )
+        return
+
+    # --------------------------------------
+    # ADMIN: APPROVE ORDER
+    # --------------------------------------
+
+    if data.startswith("approve:"):
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+
+        oid = int(data.split(":")[1])
+
+        with connect() as db:
+            order = db.execute(
+                "SELECT * FROM orders WHERE id=?",
+                (oid,)
+            ).fetchone()
+
+            if not order:
+                await query.answer("Order not found.", show_alert=True)
+                return
+
+            if order["status"] != "pending":
+                await query.answer(
+                    "This order has already been processed.",
+                    show_alert=True
+                )
+                return
+
+            db.execute(
+                "UPDATE orders SET status='approved' WHERE id=?",
+                (oid,)
+            )
+
+            # Credit the user's balance only for verified Stars sales.
+            if order["kind"] == "SELL_STARS":
+                db.execute(
+                    "UPDATE users SET balance=balance + ? WHERE id=?",
+                    (float(order["amount"]), order["user_id"])
+                )
+
+        try:
+            await ctx.bot.send_message(
+                chat_id=order["user_id"],
+                text=(
+                    f"✅ ORDER #{oid} APPROVED\n\n"
+                    "Your order has been approved by the admin."
+                )
+            )
+        except Exception:
+            pass
+
+        await safe_edit(
+            query,
+            f"✅ Order #{oid} has been approved."
+        )
+        return
+
+    # --------------------------------------
+    # ADMIN: REJECT ORDER
+    # --------------------------------------
+
+    if data.startswith("reject:"):
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+
+        oid = int(data.split(":")[1])
+
+        with connect() as db:
+            order = db.execute(
+                "SELECT * FROM orders WHERE id=?",
+                (oid,)
+            ).fetchone()
+
+            if not order:
+                await query.answer("Order not found.", show_alert=True)
+                return
+
+            if order["status"] != "pending":
+                await query.answer(
+                    "This order has already been processed.",
+                    show_alert=True
+                )
+                return
+
+            db.execute(
+                "UPDATE orders SET status='rejected' WHERE id=?",
+                (oid,)
+            )
+
+        try:
+            await ctx.bot.send_message(
+                chat_id=order["user_id"],
+                text=(
+                    f"❌ ORDER #{oid} REJECTED\n\n"
+                    "Your order was rejected. Please contact support "
+                    "if you need assistance."
+                )
+            )
+        except Exception:
+            pass
+
+        await safe_edit(
+            query,
+            f"❌ Order #{oid} has been rejected."
+        )
+        return
+
+    await query.answer("Unknown button.", show_alert=True)
+  # ==========================================
+# PART 4: TEXT HANDLER AND BOT STARTUP
+# ==========================================
+
+async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    uid = user.id
+    message = update.effective_message
+    text = message.text.strip()
+
+    ensure_user(user)
+
+    mode = ctx.user_data.get("mode")
+
+    # --------------------------------------
+    # SELL STARS
+    # --------------------------------------
+
+    if mode == "sell":
+        try:
+            quantity = int(text)
+            if quantity <= 0:
+                raise ValueError
+        except ValueError:
+            await message.reply_text(
+                "❌ Enter a valid number of Stars."
+            )
+            return
+
+        bonus = BONUS if quantity >= BONUS_MIN else Decimal("0")
+        amount = Decimal(quantity) * RATE
+        amount += amount * bonus
+
+        oid = create_order(
+            uid,
+            "SELL_STARS",
+            f"{quantity} Telegram Stars",
+            str(amount.quantize(Decimal("0.01")))
+        )
+
+        ctx.user_data.clear()
+
+        await message.reply_text(
+            f"✅ SELL ORDER CREATED\n\n"
+            f"Stars: {quantity}\n"
+            f"Estimated payout: ${amount.quantize(Decimal('0.01'))}\n"
+            f"Order ID: #{oid}\n\n"
+            "The admin will review your order and confirm the transfer."
+        )
+
+        await notify_admin(ctx, oid)
+        return
+
+    # --------------------------------------
+    # NAIRA CONVERTER
+    # --------------------------------------
+
+    if mode == "naira":
+        try:
+            usd = Decimal(text)
+            if usd <= 0:
+                raise ValueError
+        except Exception:
+            await message.reply_text(
+                "❌ Enter a valid positive USD amount."
+            )
+            return
+
+        naira = usd * NAIRA_RATE
+        ctx.user_data.clear()
+
+        await message.reply_text(
+            f"💱 CONVERSION RESULT\n\n"
+            f"USD: ${usd:.2f}\n"
+            f"Naira: ₦{naira:,.2f}\n\n"
+            "This is an indicative rate. Confirm the current rate with support."
+        )
+        return
+
+    # --------------------------------------
+    # ESCROW REQUEST
+    # --------------------------------------
+
+    if mode == "escrow":
+        oid = create_order(
+            uid,
+            "ESCROW",
+            text,
+            "0"
+        )
+
+        ctx.user_data.clear()
+
+        await message.reply_text(
+            f"🤝 ESCROW REQUEST SUBMITTED\n\n"
+            f"Reference: #{oid}\n"
+            "The admin will review your request."
+        )
+
+        await notify_admin(ctx, oid)
+        return
+
+    # --------------------------------------
+    # PAYMENT REFERENCE
+    # --------------------------------------
+
+    if mode == "reference":
+        oid = ctx.user_data.get("order_id")
+
+        if not oid:
+            ctx.user_data.clear()
+            await message.reply_text(
+                "Your order session expired. Open My Orders and try again."
+            )
+            return
+
+        order = get_order(oid)
+
+        if not order or order["user_id"] != uid:
+            ctx.user_data.clear()
+            await message.reply_text("Order not found.")
+            return
+
+        if order["status"] != "pending":
+            ctx.user_data.clear()
+            await message.reply_text(
+                "This order is no longer pending."
+            )
+            return
+
+        with connect() as db:
+            db.execute(
+                "UPDATE orders SET reference=? WHERE id=?",
+                (text, oid)
+            )
+
+        ctx.user_data.clear()
+
+        await message.reply_text(
+            f"✅ PAYMENT REFERENCE RECEIVED\n\n"
+            f"Order: #{oid}\n"
+            "Your reference has been sent for admin review."
+        )
+
+        await notify_admin(ctx, oid)
+        return
+
+    # --------------------------------------
+    # ADMIN BROADCAST
+    # --------------------------------------
+
+    if mode == "broadcast":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+
+        with connect() as db:
+            users = db.execute(
+                "SELECT id FROM users"
+            ).fetchall()
+
+        sent = 0
+
+        for row in users:
+            try:
+                await ctx.bot.send_message(
+                    chat_id=row["id"],
+                    text=text
+                )
+                sent += 1
+            except Exception:
+                pass
+
+        ctx.user_data.clear()
+
+        await message.reply_text(
+            f"📢 Broadcast finished.\n"
+            f"Messages sent: {sent}"
+        )
+        return
+
+    # --------------------------------------
+    # DEFAULT RESPONSE
+    # --------------------------------------
+
+    await message.reply_text(
+        "Use the menu buttons below to continue.",
+        reply_markup=main_menu()
+    )
+
+
+# ==========================================
+# ADMIN BROADCAST COMMAND
+# ==========================================
+
+async def broadcast_command(
+    update: Update,
+    ctx: ContextTypes.DEFAULT_TYPE
+):
+    if not is_admin(update.effective_user.id):
+        await update.effective_message.reply_text(
+            "You are not authorized to use this command."
+        )
+        return
+
+    ctx.user_data["mode"] = "broadcast"
+
+    await update.effective_message.reply_text(
+        "📢 Send the message you want to broadcast to all bot users."
+    )
+
+
+# ==========================================
+# ERROR HANDLER
+# ==========================================
+
+async def error_handler(
+    update: object,
+    ctx: ContextTypes.DEFAULT_TYPE
+):
+    logging.exception(
+        "An error occurred while processing an update:",
+        exc_info=ctx.error
+    )
+
+
+# ==========================================
+# START THE BOT
+# ==========================================
+
+def main():
+    logging.basicConfig(
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+        level=logging.INFO
+    )
+
+    if not BOT_TOKEN:
+        raise RuntimeError(
+            "BOT_TOKEN is missing. Add it to your environment variables."
+        )
+
+    if ADMIN_ID == 0:
+        raise RuntimeError(
+            "ADMIN_ID is missing. Add your Telegram numeric ID."
+        )
+
+    init_db()
+
+    app = ApplicationBuilder().token(BOT_TOKEN).build()
+
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("admin", admin_command))
+    app.add_handler(CommandHandler("orders", orders_command))
+    app.add_handler(CommandHandler("help", help_command))
+    app.add_handler(CommandHandler("broadcast", broadcast_command))
+
+    app.add_handler(CallbackQueryHandler(button_handler))
+
+    app.add_handler(
+        MessageHandler(
+            filters.TEXT & ~filters.COMMAND,
+            text_handler
+        )
+    )
+
+    app.add_error_handler(error_handler)
+
+    print("TON/GRAM EXCHANGE BOT IS RUNNING...")
+
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()
