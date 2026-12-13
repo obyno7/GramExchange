@@ -42,6 +42,7 @@ def usd_to_telegram_stars(usd):
 def payment_method_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("⭐ Pay with Telegram Stars", callback_data="paymethod:stars")],
+        [InlineKeyboardButton("💎 TON Wallet (separate transfers)", callback_data="buy_ton_wallet")],
         [InlineKeyboardButton("❌ Cancel", callback_data="back")]
     ])
 
@@ -202,30 +203,12 @@ def main_menu():
 
         [
             InlineKeyboardButton(
-                "💎 TON Wallet",
-                callback_data="ton_wallet"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
                 "💵 Buy with Naira",
                 callback_data="naira_menu"
             ),
             InlineKeyboardButton(
                 "🛡️ Escrow",
                 callback_data="escrow"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "🏆 Leaderboard",
-                callback_data="leaderboard"
-            ),
-            InlineKeyboardButton(
-                "🎁 Daily Bonus",
-                callback_data="daily"
             )
         ],
 
@@ -637,19 +620,19 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
 
     # --------------------------------------
-    # PUBLIC TON WALLET (SEPARATE TRANSFERS ONLY)
+    # TON WALLET INFO FROM BUY STARS
     # --------------------------------------
-    if data == "ton_wallet":
+    if data == "buy_ton_wallet":
         wallet_address = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
         await safe_edit(
             query,
-            "💎 TON WALLET\n\n"
-            "Send TON to this public wallet address for separate TON transfers only.\n"
-            "This wallet is NOT a payment method for Telegram Stars or Premium purchases.\n\n"
-            f"Wallet address:\n{wallet_address}\n\n"
-            "Please verify the address and TON network before sending.",
+            "💎 TON WALLET INFORMATION\\n\\n"
+            "This is for separate TON transfers only. It is NOT an alternative checkout method for buying Telegram Stars.\\n"
+            "For Stars orders, use the Telegram Stars payment button. Do not send TON for a Stars order.\\n\\n"
+            f"Public TON wallet address:\\n{wallet_address}\\n\\n"
+            "Always verify the address and TON network before sending.",
             InlineKeyboardMarkup([
-                [InlineKeyboardButton("⬅️ Back to Menu", callback_data="back")]
+                [InlineKeyboardButton("⬅️ Back to Buy Stars", callback_data="buy_menu")]
             ])
         )
         return
