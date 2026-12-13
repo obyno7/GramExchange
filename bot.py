@@ -26,6 +26,13 @@ load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 ADMIN_ID = int(os.getenv("ADMIN_ID", "0"))
+ADMIN_IDS = {
+    int(value.strip())
+    for value in os.getenv("ADMIN_IDS", "").split(",")
+    if value.strip().isdigit()
+}
+if not ADMIN_IDS and ADMIN_ID:
+    ADMIN_IDS.add(ADMIN_ID)
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
 VOUCH_CHANNEL = os.getenv("VOUCH_CHANNEL", "@TonGramVouches")
@@ -171,7 +178,7 @@ def get_order(oid):
 
 def is_admin(uid):
 
-    return ADMIN_ID != 0 and uid == ADMIN_ID
+    return uid in ADMIN_IDS
 
 
 # MAIN MENU
@@ -286,7 +293,7 @@ def reference_button(order_id):
 
 async def notify_admin(ctx, oid):
 
-    if not ADMIN_ID:
+    if not ADMIN_IDS:
         return
 
     o = get_order(oid)
@@ -331,11 +338,15 @@ async def notify_admin(ctx, oid):
 
     try:
 
-        await ctx.bot.send_message(
-            ADMIN_ID,
-            message,
-            reply_markup=keyboard
-        )
+        for admin_id in ADMIN_IDS:
+            try:
+                await ctx.bot.send_message(
+                    admin_id,
+                    message,
+                    reply_markup=keyboard
+                )
+            except Exception:
+                logging.exception("Admin notification failed for %s", admin_id)
 
     except Exception:
 
@@ -1629,9 +1640,9 @@ def main():
             "BOT_TOKEN is missing. Add it to your environment variables."
         )
 
-    if ADMIN_ID == 0:
+    if not ADMIN_IDS:
         raise RuntimeError(
-            "ADMIN_ID is missing. Add your Telegram numeric ID."
+            "ADMIN_IDS is missing. Add the Telegram numeric IDs of the admins."
         )
 
     init_db()
