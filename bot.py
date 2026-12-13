@@ -731,6 +731,25 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
 
     # --------------------------------------
+    # SELL STARS PAYOUT METHOD
+    # --------------------------------------
+
+    if data == "sellpay:usdt":
+        quantity = ctx.user_data.get("sell_quantity")
+        amount = ctx.user_data.get("sell_amount")
+        if not quantity or not amount or ctx.user_data.get("mode") != "sell_payout_method":
+            await query.answer("Please start your Sell Stars order again.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "sell_wallet"
+        await safe_edit(
+            query,
+            "💵 USDT PAYOUT — TON NETWORK\n\n"
+            "Send your TON network wallet address where you want to receive USDT.\n"
+            "Only provide your public wallet address. Never send a seed phrase or private key."
+        )
+        return
+
+    # --------------------------------------
     # MY ORDERS
     # --------------------------------------
 
@@ -1226,23 +1245,59 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         amount = Decimal(quantity) * RATE
         amount += amount * bonus
 
-        oid = create_order(
-            uid,
-            "SELL_STARS",
-            f"{quantity} Telegram Stars",
-            str(amount.quantize(Decimal("0.01")))
-        )
+        ctx.user_data["sell_quantity"] = quantity
+        ctx.user_data["sell_amount"] = str(amount.quantize(Decimal("0.01")))
+        ctx.user_data["mode"] = "sell_payout_method"
 
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("💵 USDT (TON Network)", callback_data="sellpay:usdt")],
+            [InlineKeyboardButton("❌ Cancel", callback_data="back")]
+        ])
+
+        await message.reply_text(
+            f"💵 CHOOSE YOUR PAYOUT METHOD\n\n"
+            f"Stars: {quantity}\n"
+            f"Estimated payout: ${amount.quantize(Decimal('0.01'))}\n\n"
+            "Select how you want to receive your payment.",
+            reply_markup=keyboard
+        )
+        return
+
+    # --------------------------------------
+    # SELL STARS PAYOUT WALLET
+    # --------------------------------------
+
+    if mode == "sell_wallet":
+        wallet = text.strip()
+        if len(wallet) < 30 or len(wallet) > 100 or not wallet.startswith(("UQ", "EQ", "0:")):
+            await message.reply_text(
+                "❌ That does not look like a valid TON wallet address. Please send your public TON wallet address again."
+            )
+            return
+
+        quantity = ctx.user_data.get("sell_quantity")
+        amount = ctx.user_data.get("sell_amount")
+        if not quantity or not amount:
+            ctx.user_data.clear()
+            await message.reply_text("Your order session expired. Please start again.")
+            return
+
+        details = (
+            f"{quantity} Telegram Stars\\n"
+            f"Payout method: USDT (TON Network)\\n"
+            f"USDT wallet: {wallet}"
+        )
+        oid = create_order(uid, "SELL_STARS", details, amount)
         ctx.user_data.clear()
 
         await message.reply_text(
-            f"✅ SELL ORDER CREATED\n\n"
-            f"Stars: {quantity}\n"
-            f"Estimated payout: ${amount.quantize(Decimal('0.01'))}\n"
-            f"Order ID: #{oid}\n\n"
-            "The admin will review your order and confirm the transfer."
+            f"✅ SELL ORDER SUBMITTED\\n\\n"
+            f"Order: #{oid}\\n"
+            f"Stars: {quantity}\\n"
+            f"Estimated payout: ${amount} USDT\\n"
+            "Payout: USDT on TON network\\n"
+            "Your order is awaiting admin verification. Do not send Stars until the admin provides instructions."
         )
-
         await notify_admin(ctx, oid)
         return
 
