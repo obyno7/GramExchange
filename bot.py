@@ -191,8 +191,8 @@ def main_menu():
 
         [
             InlineKeyboardButton(
-                "💎 Premium",
-                callback_data="premium_menu"
+                "🛡️ Verification Help",
+                callback_data="verification_menu"
             ),
             InlineKeyboardButton(
                 "🕒 My Orders",
@@ -723,49 +723,26 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
 
     # --------------------------------------
-    # PREMIUM
+    # TELEGRAM VERIFICATION ASSISTANCE
     # --------------------------------------
 
-    if data == "premium_menu":
-        buttons = []
-
-        for period, price in PREMIUM_PACKAGES.items():
-            buttons.append([
-                InlineKeyboardButton(
-                    f"💎 {period} — ${price}",
-                    callback_data=f"premium:{period}"
-                )
+    if data == "verification_menu":
+        await safe_edit(
+            query,
+            "🛡️ TELEGRAM VERIFICATION ASSISTANCE\n\n"
+            "Telegram's official blue verification badge is for eligible public "
+            "figures, organizations, channels, groups and bots. It is not a "
+            "paid badge for ordinary personal accounts, and approval is never guaranteed.\n\n"
+            "To check eligibility and apply, use Telegram's official @VerifyBot. "
+            "You may need links to verified accounts on other social platforms "
+            "and proof that the public presence belongs to you or your organization.\n\n"
+            "⚠️ TON/GRAM EXCHANGE cannot issue or sell Telegram verification. "
+            "Never share your login code, password or recovery phrase with anyone.",
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("🤖 Open official @VerifyBot", url="https://t.me/VerifyBot")],
+                [InlineKeyboardButton("💬 Contact Support", url=f"https://t.me/{SUPPORT.lstrip('@')}")],
+                [InlineKeyboardButton("⬅️ Back to Menu", callback_data="back")]
             ])
-
-        buttons.append([
-            InlineKeyboardButton("⬅️ Back", callback_data="back")
-        ])
-
-        await safe_edit(
-            query,
-            "💎 TON/GRAM PREMIUM\n\n"
-            "Choose your subscription period.\n"
-            "Premium activation is handled manually after payment approval.",
-            InlineKeyboardMarkup(buttons)
-        )
-        return
-
-    if data.startswith("premium:"):
-        period = data.split(":", 1)[1]
-        if period not in PREMIUM_PACKAGES:
-            await query.answer("Invalid subscription.", show_alert=True)
-            return
-        ctx.user_data["pending_purchase"] = {
-            "kind": "PREMIUM",
-            "details": f"Premium subscription: {period}",
-            "amount": str(PREMIUM_PACKAGES[period])
-        }
-        await safe_edit(
-            query,
-            f"💎 PREMIUM — {period}\n\n"
-            f"Price: ${PREMIUM_PACKAGES[period]}\n\n"
-            "Choose how you want to pay:",
-            payment_method_keyboard()
         )
         return
 
