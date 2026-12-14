@@ -150,6 +150,12 @@ def init_db():
             daily TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS bot_analytics(
+            metric TEXT PRIMARY KEY,
+            value INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT OR IGNORE INTO bot_analytics(metric, value) VALUES('total_visits', 0);
+
         CREATE TABLE IF NOT EXISTS orders(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER,
@@ -641,6 +647,13 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     tg_user = update.effective_user
 
     ensure_user(tg_user)
+
+    # Count every /start activation as a visit. This counter is cumulative:
+    # leaving a Telegram group/channel never decreases it.
+    with connect() as conn:
+        conn.execute(
+            "UPDATE bot_analytics SET value=value+1 WHERE metric='total_visits'"
+        )
 
     # PRE-APPROVAL JOIN REQUEST VERIFICATION DEEP LINK
     if ctx.args and ctx.args[0].startswith("verify_"):
@@ -1493,6 +1506,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         with connect() as db:
             total_users = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            total_visits = db.execute("SELECT value FROM bot_analytics WHERE metric='total_visits'").fetchone()[0]
             total_orders = db.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
             pending = db.execute("SELECT COUNT(*) FROM orders WHERE UPPER(status)='PENDING'").fetchone()[0]
             approved = db.execute("SELECT COUNT(*) FROM orders WHERE UPPER(status)='APPROVED'").fetchone()[0]
@@ -1501,7 +1515,8 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             sellers = db.execute("SELECT COUNT(DISTINCT user_id) FROM orders WHERE UPPER(kind)='SELL_STARS'").fetchone()[0]
         stats_text = (
             "📊 TELEGRAM USER & BOT ANALYTICS\n\n"
-            f"👥 Total registered Telegram users: {total_users}\n"
+            f"👁️ Total bot visits (/start activations): {total_visits}\n"
+            f"👥 Unique users registered with bot: {total_users}\n"
             f"🛡️ Configured admins: {len(ADMIN_IDS)}\n\n"
             f"🛒 Users who placed BUY orders: {buyers}\n"
             f"⭐ Users who placed SELL orders: {sellers}\n\n"
