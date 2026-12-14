@@ -75,9 +75,7 @@ DEFAULT_JOIN_VERIFICATION = (
     "🚀 Your gateway to TON/GRAM Exchange services!\n\n"
     "🤖 Start our official bot to explore its features and enjoy the services available to members.\n\n"
     "👇 Tap START below to activate your bot experience.\n\n"
-    "💎 TON/GRAM Exchange — Your trusted exchange companion!\n\n"
-    "@ArtVaultMarketBot\n"
-    "@tonGramExchangebot"
+    "💎 TON/GRAM Exchange — Your trusted exchange companion!"
 )
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
@@ -240,6 +238,17 @@ def init_db():
             )
             conn.execute(
                 "INSERT INTO sell_settings(setting, value) VALUES('join_verification_handles_v1', '1')"
+            )
+        # Replace the old plain-text bot handles with clickable START buttons once.
+        if not conn.execute(
+            "SELECT 1 FROM sell_settings WHERE setting='join_verification_start_buttons_v2'"
+        ).fetchone():
+            conn.execute(
+                "UPDATE sell_settings SET value=? WHERE setting='join_request_verification_message'",
+                (DEFAULT_JOIN_VERIFICATION,)
+            )
+            conn.execute(
+                "INSERT INTO sell_settings(setting, value) VALUES('join_verification_start_buttons_v2', '1')"
             )
         # Update the previous built-in default to the latest approved message,
         # while preserving any message an admin has already customized.
@@ -644,6 +653,8 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if row and int(row["user_id"]) == tg_user.id and not row["approved"]:
                 conn.execute("UPDATE join_verifications SET started=1 WHERE token=?", (token,))
                 buttons = [
+                    [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot")],
+                    [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot")],
                     [InlineKeyboardButton("📢 Join Channel 1", url=VERIFICATION_CHANNELS[0][1])],
                     [InlineKeyboardButton("📢 Join Channel 2", url=VERIFICATION_CHANNELS[1][1])],
                     [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
@@ -672,6 +683,8 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     (token,)
                 )
                 buttons = [
+                    [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot")],
+                    [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot")],
                     [InlineKeyboardButton("📢 Join Channel 1", url=VERIFICATION_CHANNELS[0][1])],
                     [InlineKeyboardButton("📢 Join Channel 2", url=VERIFICATION_CHANNELS[1][1])]
                 ]
@@ -2541,6 +2554,8 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             )
 
         buttons = [
+            [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot")],
+            [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot")],
             [InlineKeyboardButton("📢 Join Channel 1", url=VERIFICATION_CHANNELS[0][1])],
             [InlineKeyboardButton("📢 Join Channel 2", url=VERIFICATION_CHANNELS[1][1])],
             [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
