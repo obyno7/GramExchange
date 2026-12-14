@@ -653,8 +653,8 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if row and int(row["user_id"]) == tg_user.id and not row["approved"]:
                 conn.execute("UPDATE join_verifications SET started=1 WHERE token=?", (token,))
                 buttons = [
-                    [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot")],
-                    [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot")],
+                    [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot?start=launch")],
+                    [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
                     [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
                 ]
                 await update.message.reply_text(
@@ -681,8 +681,8 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     (token,)
                 )
                 buttons = [
-                    [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot")],
-                    [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot")],
+                    [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot?start=launch")],
+                    [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
                 ]
                 await update.message.reply_text(
                     get_join_verification_message(),
@@ -2550,8 +2550,8 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             )
 
         buttons = [
-            [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot")],
-            [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot")],
+            [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot?start=launch")],
+            [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
             [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
         ]
         await ctx.bot.send_message(
