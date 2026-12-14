@@ -535,15 +535,27 @@ async def notify_admin(ctx, oid):
         ]
     ])
 
+    reference = o["reference"] or ""
+    if "TELEGRAM_STARS" in reference:
+        payment_method = "Telegram Stars"
+    elif "SELL_STARS" in reference:
+        payment_method = "Telegram Stars transfer (sell order)"
+    elif reference:
+        payment_method = "Manual / external payment"
+    else:
+        payment_method = "Not specified yet"
+
     message = (
-        f"🆕 NEW ORDER #{oid}\n\n"
+        f"🔔 INSTANT TRANSACTION ALERT — #{oid}\n"
+        f"━━━━━━━━━━━━━━━━━━\n"
         f"Type: {o['kind']}\n"
-        f"User: {username}\n"
+        f"Customer: {username}\n"
         f"Telegram ID: {o['user_id']}\n"
         f"Details: {o['details']}\n"
         f"Amount: {o['amount']}\n"
+        f"Payment method: {payment_method}\n"
         f"Status: {'⏳ Awaiting Stars from customer' if o['kind'] == 'SELL_STARS' and str(o['status']).upper() == 'PENDING' else o['status']}\n"
-        f"Reference: {o['reference'] or 'Not submitted'}"
+        f"Reference: {reference or 'Not submitted'}"
     )
 
     try:
