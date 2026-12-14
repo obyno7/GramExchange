@@ -76,7 +76,8 @@ DEFAULT_JOIN_VERIFICATION = (
     "🚀 Your gateway to TON/GRAM Exchange services!\n\n"
     "🤖 Start our official bot to explore its features and enjoy the services available to members.\n\n"
     "👇 Tap START below to activate your bot experience.\n\n"
-    "💎 TON/GRAM Exchange — Your trusted exchange companion!"
+    "💎 TON/GRAM Exchange — Your trusted exchange companion!\n\n"
+    "🚀 You can also start our promotion bot: @ViralboostPanelBot"
 )
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
@@ -683,6 +684,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 buttons = [
                     [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot?start=launch")],
                     [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
+                    [InlineKeyboardButton("▶️ START VIRALBOOST BOT", url="https://t.me/ViralboostPanelBot?start=launch")],
                     [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
                     [InlineKeyboardButton("📢 JOIN CHANNEL 2", url=VERIFICATION_CHANNELS[1][1])],
                     [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
@@ -713,6 +715,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 buttons = [
                     [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot?start=launch")],
                     [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
+                    [InlineKeyboardButton("▶️ START VIRALBOOST BOT", url="https://t.me/ViralboostPanelBot?start=launch")],
                     [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
                     [InlineKeyboardButton("📢 JOIN CHANNEL 2", url=VERIFICATION_CHANNELS[1][1])],
                 ]
@@ -2604,6 +2607,7 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         buttons = [
             [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot?start=launch")],
             [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
+                    [InlineKeyboardButton("▶️ START VIRALBOOST BOT", url="https://t.me/ViralboostPanelBot?start=launch")],
             [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
             [InlineKeyboardButton("📢 JOIN CHANNEL 2", url=VERIFICATION_CHANNELS[1][1])],
             [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
