@@ -432,7 +432,7 @@ def is_admin(uid):
 
 # MAIN MENU
 
-def main_menu():
+def main_menu(user_id=None):
 
     keyboard = [
 
@@ -497,6 +497,12 @@ def main_menu():
         ]
 
     ]
+
+    # Admin entry is shown only to the two authorized admin accounts.
+    if user_id is not None and is_admin(user_id):
+        keyboard.append([
+            InlineKeyboardButton("🔐 Admin Panel", callback_data="admin_panel")
+        ])
 
     return InlineKeyboardMarkup(keyboard)
 
@@ -763,7 +769,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         f"Your USDT Balance: ${balance:.2f}\n\n"
         "👇 Choose an option:",
 
-        reply_markup=main_menu()
+        reply_markup=main_menu(tg_user.id)
 
     )
 
