@@ -1,5 +1,6 @@
 import os
 import sqlite3
+import shutil
 import logging
 import secrets
 from datetime import datetime, date
@@ -116,10 +117,18 @@ PREMIUM_PACKAGES = {
     "12 Months": Decimal("35.00")
 }
 
-DB_FILE = os.getenv(
-    "DB_PATH",
-    "exchange.sqlite3"
-)
+# Store the database on Railway's persistent volume. The one-time migration
+# copies the previous container-local database before the bot opens the new path.
+DB_FILE = os.getenv("DB_PATH", "/data/exchange.sqlite3")
+LEGACY_DB_FILE = os.getenv("LEGACY_DB_PATH", "exchange.sqlite3")
+
+
+def prepare_database():
+    os.makedirs(os.path.dirname(os.path.abspath(DB_FILE)), exist_ok=True)
+    if not os.path.exists(DB_FILE) and os.path.isfile(LEGACY_DB_FILE):
+        shutil.copy2(LEGACY_DB_FILE, DB_FILE)
+        logging.info("Migrated existing SQLite database to persistent storage.")
+
 
 logging.basicConfig(level=logging.INFO)
 
@@ -2709,6 +2718,7 @@ def main():
             "ADMIN_IDS is missing. Add the Telegram numeric IDs of the admins."
         )
 
+    prepare_database()
     init_db()
 
     app = ApplicationBuilder().token(BOT_TOKEN).build()
