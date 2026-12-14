@@ -936,6 +936,24 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     ensure_user(query.from_user)
 
+    if data == "admin_panel":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        admin_keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")],
+            [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")],
+            [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")],
+            [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")],
+            [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")],
+            [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")],
+            [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")],
+            [InlineKeyboardButton("💸 Task Withdrawals", callback_data="admin_task_withdrawals")],
+            [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
+        ])
+        await safe_edit(query, "🛠️ TON/GRAM EXCHANGE ADMIN PANEL", admin_keyboard)
+        return
+
     # --------------------------------------
     # MAIN MENU
     # --------------------------------------
