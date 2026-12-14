@@ -647,8 +647,14 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     "UPDATE welcome_tokens SET used=1 WHERE token=? AND used=0",
                     (token,)
                 )
-                welcome_text = get_join_welcome_message()
-                await update.message.reply_text(welcome_text)
+                buttons = [
+                    [InlineKeyboardButton("📢 Join Channel 1", url=VERIFICATION_CHANNELS[0][1])],
+                    [InlineKeyboardButton("📢 Join Channel 2", url=VERIFICATION_CHANNELS[1][1])]
+                ]
+                await update.message.reply_text(
+                    get_join_verification_message(),
+                    reply_markup=InlineKeyboardMarkup(buttons)
+                )
             else:
                 await update.message.reply_text(
                     "This welcome link is invalid, expired, or has already been used."
@@ -2565,7 +2571,7 @@ async def approved_member_welcome(update: Update, ctx: ContextTypes.DEFAULT_TYPE
         try:
             await ctx.bot.send_message(
                 chat_id=member.id,
-                text=get_join_welcome_message()
+                text=get_join_verification_message()
             )
             return
         except Exception:
