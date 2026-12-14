@@ -655,6 +655,8 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 buttons = [
                     [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot?start=launch")],
                     [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
+                    [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
+                    [InlineKeyboardButton("📢 JOIN CHANNEL 2", url=VERIFICATION_CHANNELS[1][1])],
                     [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
                 ]
                 await update.message.reply_text(
@@ -683,6 +685,8 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 buttons = [
                     [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot?start=launch")],
                     [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
+                    [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
+                    [InlineKeyboardButton("📢 JOIN CHANNEL 2", url=VERIFICATION_CHANNELS[1][1])],,
                 ]
                 await update.message.reply_text(
                     get_join_verification_message(),
@@ -2552,6 +2556,8 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         buttons = [
             [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot?start=launch")],
             [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
+            [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
+            [InlineKeyboardButton("📢 JOIN CHANNEL 2", url=VERIFICATION_CHANNELS[1][1])],
             [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
         ]
         await ctx.bot.send_message(
