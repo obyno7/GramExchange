@@ -76,7 +76,8 @@ DEFAULT_JOIN_VERIFICATION = (
     "🤖 Start our official bot to explore its features and enjoy the services available to members.\n\n"
     "👇 Tap START below to activate your bot experience.\n\n"
     "💎 TON/GRAM Exchange — Your trusted exchange companion!\n\n"
-    "📢 Official channel: https://t.me/+Qt3rBcjY358zNzM0"
+    "@ArtVaultMarketBot\n"
+    "@tonGramExchangebot"
 )
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
@@ -229,6 +230,17 @@ def init_db():
             "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('join_request_verification_message', ?)",
             (DEFAULT_JOIN_VERIFICATION,)
         )
+        # Apply the owner's requested verification-message update once, then preserve future admin edits.
+        if not conn.execute(
+            "SELECT 1 FROM sell_settings WHERE setting='join_verification_handles_v1'"
+        ).fetchone():
+            conn.execute(
+                "UPDATE sell_settings SET value=? WHERE setting='join_request_verification_message'",
+                (DEFAULT_JOIN_VERIFICATION,)
+            )
+            conn.execute(
+                "INSERT INTO sell_settings(setting, value) VALUES('join_verification_handles_v1', '1')"
+            )
         # Update the previous built-in default to the latest approved message,
         # while preserving any message an admin has already customized.
         conn.execute(
