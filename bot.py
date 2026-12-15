@@ -4,7 +4,7 @@ import shutil
 import logging
 import secrets
 from datetime import datetime, date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from dotenv import load_dotenv
 from telegram import (
