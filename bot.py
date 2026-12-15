@@ -72,11 +72,12 @@ VERIFICATION_CHANNELS = [
     (-1004386241997, "https://t.me/+f2hvfkO2bAYwYWRk"),
 ]
 DEFAULT_JOIN_VERIFICATION = (
-    "🎉 Welcome to TON/GRAM Exchange!\n\n"
-    "🚀 Your gateway to TON/GRAM Exchange services!\n\n"
-    "🤖 Start our official bot to explore its features and enjoy the services available to members.\n\n"
-    "👇 Tap START below to activate your bot experience.\n\n"
-    "💎 TON/GRAM Exchange — Your trusted exchange companion!\n\n"
+    "🛡️ AUTOMATIC JOIN REQUEST APPROVAL\\n\\n"
+    "🎉 Welcome to TON/GRAM Exchange!\\n\\n"
+    "🚀 Your join request is awaiting automatic approval.\\n\\n"
+    "🤖 Start our official TON/GRAM Exchange Bot and complete the verification steps below.\\n\\n"
+    "👇 Tap START to activate the bot, verify your membership and get your join request approved automatically.\\n\\n"
+    "💎 TON/GRAM Exchange — Your trusted exchange companion!\\n\\n"
     "🚀 You can also start our promotion bot: @ViralboostPanelBot"
 )
 
@@ -277,6 +278,17 @@ def init_db():
             )
             conn.execute(
                 "INSERT INTO sell_settings(setting, value) VALUES('join_verification_start_buttons_v2', '1')"
+            )
+        # Apply the automatic-approval message once without overwriting later admin edits.
+        if not conn.execute(
+            "SELECT 1 FROM sell_settings WHERE setting='join_verification_auto_approve_v3'"
+        ).fetchone():
+            conn.execute(
+                "UPDATE sell_settings SET value=? WHERE setting='join_request_verification_message'",
+                (DEFAULT_JOIN_VERIFICATION,)
+            )
+            conn.execute(
+                "INSERT INTO sell_settings(setting, value) VALUES('join_verification_auto_approve_v3', '1')"
             )
         # Update the previous built-in default to the latest approved message,
         # while preserving any message an admin has already customized.
