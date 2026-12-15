@@ -72,12 +72,10 @@ VERIFICATION_CHANNELS = [
     (-1004386241997, "https://t.me/+f2hvfkO2bAYwYWRk"),
 ]
 DEFAULT_JOIN_VERIFICATION = (
-    "🛡️ AUTOMATIC JOIN REQUEST APPROVAL\\n\\n"
-    "🎉 Welcome to TON/GRAM Exchange!\\n\\n"
-    "🚀 Your join request is awaiting automatic approval.\\n\\n"
-    "🤖 Start our official TON/GRAM Exchange Bot and complete the verification steps below.\\n\\n"
-    "👇 Tap START to activate the bot, verify your membership and get your join request approved automatically.\\n\\n"
-    "💎 TON/GRAM Exchange — Your trusted exchange companion!"
+    "🛡️ AUTOMATIC JOIN APPROVAL\\n\\n"
+    "Welcome to TON/GRAM Exchange! 🎉\\n\\n"
+    "Your join request is pending.\\n\\n"
+    "👇 Tap the three START buttons below, then join both channels and tap Verify Membership."
 )
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
@@ -308,6 +306,23 @@ def init_db():
             )
             conn.execute(
                 "INSERT INTO sell_settings(setting, value) VALUES('join_verification_remove_promo_v4', '1')"
+            )
+        # Apply the shorter join verification message once, preserving any admin-customized text.
+        if not conn.execute(
+            "SELECT 1 FROM sell_settings WHERE setting='join_verification_compact_v5'"
+        ).fetchone():
+            conn.execute(
+                "UPDATE sell_settings SET value=? WHERE setting='join_request_verification_message' AND value=?",
+                (DEFAULT_JOIN_VERIFICATION,
+                 "🛡️ AUTOMATIC JOIN REQUEST APPROVAL\\n\\n"
+                 "🎉 Welcome to TON/GRAM Exchange!\\n\\n"
+                 "🚀 Your join request is awaiting automatic approval.\\n\\n"
+                 "🤖 Start our official TON/GRAM Exchange Bot and complete the verification steps below.\\n\\n"
+                 "👇 Tap START to activate the bot, verify your membership and get your join request approved automatically.\\n\\n"
+                 "💎 TON/GRAM Exchange — Your trusted exchange companion!")
+            )
+            conn.execute(
+                "INSERT INTO sell_settings(setting, value) VALUES('join_verification_compact_v5', '1')"
             )
         # Update the previous built-in default to the latest approved message,
         # while preserving any message an admin has already customized.
@@ -728,7 +743,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 buttons = [
                     [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot?start=launch")],
                     [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
-                    [InlineKeyboardButton("▶️ START VIRALBOOST BOT", url="https://t.me/ViralboostPanelBot?start=launch")],
+            [InlineKeyboardButton("▶️ START VIRALBOOST BOT", url="https://t.me/ViralboostPanelBot?start=launch")],
                     [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
                     [InlineKeyboardButton("📢 JOIN CHANNEL 2", url=VERIFICATION_CHANNELS[1][1])],
                     [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
