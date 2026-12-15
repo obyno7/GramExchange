@@ -4,7 +4,7 @@ import shutil
 import logging
 import secrets
 from datetime import datetime, date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from dotenv import load_dotenv
 from telegram import (
@@ -2248,6 +2248,77 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await message.reply_text("🎉 Correct! You earned 10 points." if won else f"Not this time. The number was {target}. No points awarded.",reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
         return
 
+
+    # --------------------------------------
+    # ADMIN STAR PRICE INPUT
+    # --------------------------------------
+
+    if mode in ("price_add", "price_edit", "sell_rate_edit"):
+        if not is_admin(uid):
+            ctx.user_data.pop("mode", None)
+            await message.reply_text("Admin access only.")
+            return
+
+        try:
+            if mode == "price_add":
+                parts = text.replace(",", "").split()
+                if len(parts) != 2:
+                    raise ValueError
+                quantity = int(parts[0])
+                price = Decimal(parts[1]).quantize(Decimal("0.01"))
+                if quantity <= 0 or price <= 0:
+                    raise ValueError
+                set_buy_package(quantity, price)
+                ctx.user_data.pop("mode", None)
+                await message.reply_text(
+                    f"✅ BUY package saved!\n\n⭐ {quantity:,} Telegram Stars\n💵 ${price:.2f} USD\n\n"
+                    "The customer BUY STARS menu will now show this package.",
+                    reply_markup=InlineKeyboardMarkup([
+                        [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")],
+                        [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
+                    ])
+                )
+                return
+
+            if mode == "price_edit":
+                price = Decimal(text.replace(",", "").replace("$", "").strip()).quantize(Decimal("0.01"))
+                quantity = int(ctx.user_data.get("price_quantity", 0))
+                if quantity <= 0 or price <= 0:
+                    raise ValueError
+                set_buy_package(quantity, price)
+                ctx.user_data.pop("mode", None)
+                ctx.user_data.pop("price_quantity", None)
+                await message.reply_text(
+                    f"✅ Price updated!\n\n⭐ {quantity:,} Telegram Stars\n💵 ${price:.2f} USD",
+                    reply_markup=InlineKeyboardMarkup([
+                        [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")],
+                        [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
+                    ])
+                )
+                return
+
+            rate = Decimal(text.replace(",", "").replace("$", "").strip()).quantize(Decimal("0.0001"))
+            if rate <= 0:
+                raise ValueError
+            set_sell_rate(rate)
+            ctx.user_data.pop("mode", None)
+            await message.reply_text(
+                f"✅ SELL Stars payout rate updated to ${rate:.4f} per Star.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")],
+                    [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
+                ])
+            )
+            return
+        except (ValueError, InvalidOperation, TypeError):
+            if mode == "price_add":
+                prompt = "❌ Invalid format. Send quantity and price separated by a space, for example: 200 3.46"
+            elif mode == "price_edit":
+                prompt = "❌ Invalid price. Send a positive USD price, for example: 2.50"
+            else:
+                prompt = "❌ Invalid rate. Send a positive USD payout rate, for example: 0.0111"
+            await message.reply_text(prompt)
+            return
 
     # --------------------------------------
     # SELL STARS
