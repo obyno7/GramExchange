@@ -72,9 +72,9 @@ VERIFICATION_CHANNELS = [
     (-1004386241997, "https://t.me/+f2hvfkO2bAYwYWRk"),
 ]
 DEFAULT_JOIN_VERIFICATION = (
-    "🛡️ AUTOMATIC JOIN APPROVAL\\n\\n"
-    "Welcome to TON/GRAM Exchange! 🎉\\n\\n"
-    "Your join request is pending.\\n\\n"
+    "🛡️ AUTOMATIC JOIN APPROVAL\n\n"
+    "Welcome to TON/GRAM Exchange! 🎉\n\n"
+    "Your join request is pending.\n\n"
     "👇 Tap the three START buttons below, then join both channels and tap Verify Membership."
 )
 
@@ -323,6 +323,21 @@ def init_db():
             )
             conn.execute(
                 "INSERT INTO sell_settings(setting, value) VALUES('join_verification_compact_v5', '1')"
+            )
+        # Fix the escaped-newline message once; preserve any admin-customized text.
+        if not conn.execute(
+            "SELECT 1 FROM sell_settings WHERE setting='join_verification_real_newlines_v6'"
+        ).fetchone():
+            conn.execute(
+                "UPDATE sell_settings SET value=? WHERE setting='join_request_verification_message' AND value=?",
+                (DEFAULT_JOIN_VERIFICATION,
+                 "🛡️ AUTOMATIC JOIN APPROVAL\\n\\n"
+                 "Welcome to TON/GRAM Exchange! 🎉\\n\\n"
+                 "Your join request is pending.\\n\\n"
+                 "👇 Tap the three START buttons below, then join both channels and tap Verify Membership.")
+            )
+            conn.execute(
+                "INSERT INTO sell_settings(setting, value) VALUES('join_verification_real_newlines_v6', '1')"
             )
         # Update the previous built-in default to the latest approved message,
         # while preserving any message an admin has already customized.
