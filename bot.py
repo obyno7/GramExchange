@@ -998,8 +998,91 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if used:
             await query.answer("Today's quiz attempt has already been used.",show_alert=True)
             return
-        ctx.user_data["mode"] = "game_quiz_answer"
-        await safe_edit(query,"🧠 DAILY QUIZ\\n\\nWhich network is the TON blockchain associated with?\\n\\nA) Ethereum\\nB) Telegram\\nC) Bitcoin\\n\\nReply A, B or C. One attempt daily. Correct answer: 5 points + $0.05 USDT.")
+        ctx.user_data.pop("mode", None)
+        quiz_text = (
+            "🧠 TON/GRAM DAILY QUIZ\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            "🏆  DAILY CHALLENGE\\n\\n"
+            "Which network is the TON blockchain associated with?\\n\\n"
+            "Choose your answer below.\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            "🎁 REWARDS\\n"
+            "⭐ 5 Game Points\\n"
+            "💵 $0.05 USDT\\n\\n"
+            "⏳ One attempt per day.\\n"
+            "⚠️ Your attempt is used as soon as you answer."
+        )
+        quiz_keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("A  ·  Ethereum", callback_data="game_quiz_answer:a")],
+            [InlineKeyboardButton("B  ·  Telegram", callback_data="game_quiz_answer:b")],
+            [InlineKeyboardButton("C  ·  Bitcoin", callback_data="game_quiz_answer:c")],
+            [InlineKeyboardButton("⬅️ Game Centre", callback_data="games_home")]
+        ])
+        await safe_edit(query, quiz_text, quiz_keyboard)
+        return
+
+    if data.startswith("game_quiz_answer:"):
+        answer = data.split(":", 1)[1].lower()
+        if answer not in ("a", "b", "c"):
+            await query.answer("Invalid answer.", show_alert=True)
+            return
+        today = date.today().isoformat()
+        now = datetime.utcnow().isoformat()
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            cur = db.execute(
+                "INSERT OR IGNORE INTO game_daily(user_id,play_date,game) VALUES(?,?,?)",
+                (uid, today, "quiz")
+            )
+            if cur.rowcount:
+                db.execute(
+                    "INSERT OR IGNORE INTO game_profiles(user_id,points,games_played,updated) VALUES(?,0,0,?)",
+                    (uid, now)
+                )
+                if answer == "b":
+                    db.execute(
+                        "UPDATE game_profiles SET points=points+5,games_played=games_played+1,updated=? WHERE user_id=?",
+                        (now, uid)
+                    )
+                    db.execute(
+                        "INSERT OR IGNORE INTO task_rewards(user_id,balance,earned_total) VALUES(?,?,?)",
+                        (uid, "0.00", "0.00")
+                    )
+                    db.execute(
+                        "UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+0.05),earned_total=printf('%.2f',CAST(earned_total AS REAL)+0.05) WHERE user_id=?",
+                        (uid,)
+                    )
+                else:
+                    db.execute(
+                        "UPDATE game_profiles SET games_played=games_played+1,updated=? WHERE user_id=?",
+                        (now, uid)
+                    )
+        if not cur.rowcount:
+            await query.answer("Today's quiz attempt has already been used.", show_alert=True)
+            return
+        if answer == "b":
+            result_text = (
+                "🎉 CORRECT ANSWER!\\n"
+                "━━━━━━━━━━━━━━━━━━\\n"
+                "You got it right — TON is associated with Telegram.\\n\\n"
+                "🏆 REWARDS EARNED\\n"
+                "⭐ +5 Game Points\\n"
+                "💵 +$0.05 USDT\\n\\n"
+                "Your USDT reward has been added to your rewards balance. "
+                "Withdrawals start at $5 and are manually reviewed."
+            )
+        else:
+            result_text = (
+                "❌ NOT QUITE!\\n"
+                "━━━━━━━━━━━━━━━━━━\\n"
+                "The correct answer was B · Telegram.\\n\\n"
+                "Your daily attempt has been used. Come back tomorrow for another challenge!"
+            )
+        await safe_edit(query, result_text, InlineKeyboardMarkup([
+            [InlineKeyboardButton("💵 View Rewards", callback_data="rewards_dashboard")],
+            [InlineKeyboardButton("🎮 Game Centre", callback_data="games_home")],
+            [InlineKeyboardButton("🏠 Main Menu", callback_data="back")]
+        ]))
         return
 
     if data == "game_spin":
@@ -2165,202 +2248,6 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await message.reply_text("🎉 Correct! You earned 10 points." if won else f"Not this time. The number was {target}. No points awarded.",reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
         return
 
-    if mode == "game_quiz_answer":
-        answer=text.strip().lower()
-        if answer not in ("a","b","c"):
-            await message.reply_text("Reply with A, B or C.")
-            return
-        ctx.user_data.pop("mode",None)
-        today=date.today().isoformat()
-        with connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            cur=db.execute("INSERT OR IGNORE INTO game_daily(user_id,play_date,game) VALUES(?,?,?)",(uid,today,"quiz"))
-            if cur.rowcount:
-                db.execute("INSERT OR IGNORE INTO game_profiles(user_id,points,games_played,updated) VALUES(?,0,0,?)",(uid,datetime.utcnow().isoformat()))
-                if answer=="b":
-                    db.execute("UPDATE game_profiles SET points=points+5,games_played=games_played+1,updated=? WHERE user_id=?",(datetime.utcnow().isoformat(),uid))
-                    db.execute("INSERT OR IGNORE INTO task_rewards(user_id,balance,earned_total) VALUES(?,?,?)",(uid,"0.00","0.00"))
-                    db.execute("UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+0.05),earned_total=printf('%.2f',CAST(earned_total AS REAL)+0.05) WHERE user_id=?",(uid,))
-                else:
-                    db.execute("UPDATE game_profiles SET games_played=games_played+1,updated=? WHERE user_id=?",(datetime.utcnow().isoformat(),uid))
-        if not cur.rowcount:
-            await message.reply_text("Today's quiz attempt has already been used.")
-        elif answer=="b":
-            await message.reply_text("✅ Correct! You earned 5 points and $0.05 USDT in your rewards balance. Withdrawals start at $5 and are manually reviewed.",reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("💵 View Rewards",callback_data="rewards_dashboard")],[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
-        else:
-            await message.reply_text("❌ Incorrect. The answer was B) Telegram. Try again tomorrow.",reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
-        return
-
-    if mode == "sell_rate_edit":
-        if not is_admin(uid):
-            ctx.user_data.clear()
-            await message.reply_text("Admin access only.")
-            return
-        try:
-            rate = Decimal(text.strip())
-            if rate <= 0 or rate > Decimal("100"):
-                raise ValueError
-        except Exception:
-            await message.reply_text("Invalid rate. Send a positive USD amount per Star, for example: 0.0111")
-            return
-        set_sell_rate(rate)
-        ctx.user_data.clear()
-        await message.reply_text(
-            f"Saved: SELL Stars payout rate is now ${get_sell_rate()} USD per Star.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("💰 Manage BUY & SELL Prices", callback_data="admin_prices")]])
-        )
-        return
-
-    if mode in ("price_edit", "price_add"):
-        if not is_admin(uid):
-            ctx.user_data.clear()
-            await message.reply_text("Admin access only.")
-            return
-        try:
-            if mode == "price_edit":
-                quantity = int(ctx.user_data.get("price_quantity", 0))
-                price = Decimal(text)
-            else:
-                parts = text.split()
-                if len(parts) != 2:
-                    raise ValueError
-                quantity, price = int(parts[0]), Decimal(parts[1])
-            if quantity <= 0 or price <= 0:
-                raise ValueError
-            set_buy_package(quantity, price)
-        except Exception:
-            await message.reply_text("Invalid input. For an edit, send a USD price like 2.50. For a new package, send quantity and price like 200 3.46.")
-            return
-        ctx.user_data.clear()
-        await message.reply_text(f"Saved: {quantity} Stars = ${price.quantize(Decimal('0.01'))} USD. This is stored in the database.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")]]))
-        return
-
-    if mode == "task_add_title":
-        if not is_admin(uid):
-            ctx.user_data.clear()
-            await message.reply_text("Admin access only.")
-            return
-        title = text.strip()
-        if len(title) < 3 or len(title) > 60:
-            await message.reply_text("Please send a task title between 3 and 60 characters.")
-            return
-        ctx.user_data["task_title"] = title
-        ctx.user_data["mode"] = "task_add_link"
-        await message.reply_text("Now send the Telegram community/channel invite link or public link (https://t.me/...).")
-        return
-
-    if mode == "task_add_link":
-        if not is_admin(uid):
-            ctx.user_data.clear()
-            await message.reply_text("Admin access only.")
-            return
-        link = text.strip()
-        if not (link.startswith("https://t.me/") or link.startswith("https://telegram.me/")):
-            await message.reply_text("Invalid link. Please send a Telegram link starting with https://t.me/ or https://telegram.me/.")
-            return
-        title = ctx.user_data.get("task_title")
-        if not title:
-            ctx.user_data.clear()
-            await message.reply_text("Task setup expired. Please start again from /admin.")
-            return
-        ctx.user_data["task_link"] = link
-        ctx.user_data["mode"] = "task_add_chat_id"
-        await message.reply_text("Now send the private channel's numeric ID (usually starts with -100). The bot must be an administrator in that channel.")
-        return
-
-    if mode == "task_add_chat_id":
-        if not is_admin(uid):
-            ctx.user_data.clear()
-            await message.reply_text("Admin access only.")
-            return
-        try:
-            chat_id = int(text)
-            if chat_id >= 0:
-                raise ValueError
-        except ValueError:
-            await message.reply_text("Invalid channel ID. Send a negative numeric ID such as -1001234567890.")
-            return
-        title = ctx.user_data.get("task_title")
-        link = ctx.user_data.get("task_link")
-        if not title or not link:
-            ctx.user_data.clear()
-            await message.reply_text("Task setup expired. Start again from /admin.")
-            return
-        with connect() as db:
-            db.execute("INSERT INTO tasks(title,link,created,chat_id) VALUES(?,?,?,?)", (title,link,datetime.utcnow().isoformat(),chat_id))
-        ctx.user_data.clear()
-        await message.reply_text("✅ TASK ADDED\n\nTitle: " + title + "\nReward: $0.50 USDT per verified join.", reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")]]))
-        return
-
-    if mode == "task_withdraw_wallet":
-        wallet = text.strip()
-        if len(wallet) < 20 or len(wallet) > 180:
-            await message.reply_text("Please send a valid wallet address and include its network.")
-            return
-        with connect() as db:
-            db.execute("BEGIN IMMEDIATE")
-            row = db.execute("SELECT balance FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
-            balance = Decimal(row["balance"]) if row else Decimal("0.00")
-            if balance < Decimal("5.00"):
-                ctx.user_data.clear()
-                await message.reply_text("Your task rewards balance is below the $5 minimum.")
-                return
-            db.execute("UPDATE task_rewards SET balance='0.00' WHERE user_id=?", (uid,))
-            cur = db.execute("INSERT INTO task_withdrawals(user_id,amount,wallet,status,created) VALUES(?,?,?,'PENDING',?)", (uid,str(balance.quantize(Decimal("0.01"))),wallet,datetime.utcnow().isoformat()))
-            wid = cur.lastrowid
-        ctx.user_data.clear()
-        await message.reply_text("Withdrawal request #" + str(wid) + " submitted for $" + format(balance, ".2f") + " USDT. Admin will review and pay manually.")
-        for admin_id in ADMIN_IDS:
-            try:
-                await ctx.bot.send_message(admin_id, "New task withdrawal #" + str(wid) + "\nUser: " + str(uid) + "\nAmount: $" + format(balance, ".2f") + " USDT\nWallet/network: " + wallet, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("Mark Paid", callback_data="task_withdraw_paid:" + str(wid)), InlineKeyboardButton("Reject", callback_data="task_withdraw_reject:" + str(wid))]]))
-            except Exception:
-                logging.exception("Could not notify admin about task withdrawal")
-        return
-
-    if mode == "add_vouch":
-        if not is_admin(uid):
-            ctx.user_data.clear()
-            await message.reply_text("Admin access only.")
-            return
-        with connect() as db:
-            db.execute("INSERT INTO vouches(body) VALUES(?)", (text,))
-        ctx.user_data.clear()
-        await message.reply_text("Vouch added successfully.")
-        return
-
-    if mode == "join_verification_edit":
-        if not is_admin(uid):
-            ctx.user_data.clear()
-            await message.reply_text("Admin access only.")
-            return
-        if not text.strip() or len(text) > 4000:
-            await message.reply_text("Please send a message between 1 and 4000 characters.")
-            return
-        set_join_verification_message(text.strip())
-        ctx.user_data.clear()
-        await message.reply_text(
-            "✅ Join request verification message updated. It is sent privately before approval.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]])
-        )
-        return
-
-    if mode == "join_welcome_edit":
-        if not is_admin(uid):
-            ctx.user_data.clear()
-            await message.reply_text("Admin access only.")
-            return
-        if not text.strip() or len(text) > 4000:
-            await message.reply_text("Please send a message between 1 and 4000 characters.")
-            return
-        set_join_welcome_message(text.strip())
-        ctx.user_data.clear()
-        await message.reply_text(
-            "✅ Join welcome message updated. It will be sent privately when an approved member opens their personal bot link and presses Start.",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
-            ])
-        )
-        return
 
     # --------------------------------------
     # SELL STARS
