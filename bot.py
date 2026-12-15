@@ -211,6 +211,18 @@ def init_db():
             created TEXT,
             paid_at TEXT
         );
+        CREATE TABLE IF NOT EXISTS game_profiles(
+            user_id INTEGER PRIMARY KEY,
+            points INTEGER NOT NULL DEFAULT 0,
+            games_played INTEGER NOT NULL DEFAULT 0,
+            updated TEXT
+        );
+        CREATE TABLE IF NOT EXISTS game_daily(
+            user_id INTEGER NOT NULL,
+            play_date TEXT NOT NULL,
+            game TEXT NOT NULL,
+            PRIMARY KEY(user_id, play_date, game)
+        );
 
         CREATE TABLE IF NOT EXISTS buy_packages(
             quantity INTEGER PRIMARY KEY,
@@ -480,6 +492,7 @@ def main_menu(user_id=None):
                 "👥 Referral",
                 callback_data="referral"
             ),
+            InlineKeyboardButton("🎮 Play Games", callback_data="games_home"),
             InlineKeyboardButton("📋 Tasks", callback_data="tasks"),
             InlineKeyboardButton("💵 Task Rewards", callback_data="rewards_dashboard")
         ],
@@ -948,6 +961,93 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     ensure_user(query.from_user)
 
+    # GAME CENTRE
+    if data == "games_home":
+        with connect() as db:
+            row = db.execute("SELECT points,games_played FROM game_profiles WHERE user_id=?", (uid,)).fetchone()
+            cash = db.execute("SELECT balance FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
+        points = int(row["points"]) if row else 0
+        played = int(row["games_played"]) if row else 0
+        cash_balance = Decimal(cash["balance"]) if cash else Decimal("0.00")
+        await safe_edit(query, "🎮 TON/GRAM GAME CENTRE\\n━━━━━━━━━━━━━━━━━━\\n"
+            f"⭐ Game points: {points}\\n🎯 Games played: {played}\\n"
+            f"💵 Withdrawable rewards: ${cash_balance:.2f} USDT\\n\\n"
+            "Play daily challenges to collect points. A correct daily quiz answer earns 5 points and $0.05 USDT. "
+            "Withdrawals are manual, subject to the existing $5 minimum and admin approval.",
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("🎯 Lucky Number",callback_data="game_number")],
+                [InlineKeyboardButton("🧠 Daily Quiz",callback_data="game_quiz")],
+                [InlineKeyboardButton("🎡 Spin for Points",callback_data="game_spin")],
+                [InlineKeyboardButton("🏆 Game Leaderboard",callback_data="game_leaderboard")],
+                [InlineKeyboardButton("💵 Rewards & Withdrawals",callback_data="rewards_dashboard")],
+                [InlineKeyboardButton("⬅️ Main Menu",callback_data="back")]
+            ]))
+        return
+
+    if data == "game_number":
+        import random
+        ctx.user_data["game_number_target"] = random.randint(1,5)
+        ctx.user_data["mode"] = "game_number_guess"
+        await safe_edit(query,"🎯 LUCKY NUMBER\\n\\nGuess a number from 1 to 5. A correct guess earns 10 game points. This game awards points only.")
+        return
+
+    if data == "game_quiz":
+        today = date.today().isoformat()
+        with connect() as db:
+            used = db.execute("SELECT 1 FROM game_daily WHERE user_id=? AND play_date=? AND game='quiz'",(uid,today)).fetchone()
+        if used:
+            await query.answer("Today's quiz attempt has already been used.",show_alert=True)
+            return
+        ctx.user_data["mode"] = "game_quiz_answer"
+        await safe_edit(query,"🧠 DAILY QUIZ\\n\\nWhich network is the TON blockchain associated with?\\n\\nA) Ethereum\\nB) Telegram\\nC) Bitcoin\\n\\nReply A, B or C. One attempt daily. Correct answer: 5 points + $0.05 USDT.")
+        return
+
+    if data == "game_spin":
+        import random
+        today = date.today().isoformat()
+        with connect() as db:
+            used = db.execute("SELECT 1 FROM game_daily WHERE user_id=? AND play_date=? AND game='spin'",(uid,today)).fetchone()
+            if used:
+                await query.answer("Your daily spin has already been used.",show_alert=True)
+                return
+            reward = random.choice([0,5,10,15,20])
+            db.execute("INSERT INTO game_daily(user_id,play_date,game) VALUES(?,?,?)",(uid,today,"spin"))
+            db.execute("INSERT OR IGNORE INTO game_profiles(user_id,points,games_played,updated) VALUES(?,0,0,?)",(uid,datetime.utcnow().isoformat()))
+            db.execute("UPDATE game_profiles SET points=points+?,games_played=games_played+1,updated=? WHERE user_id=?",(reward,datetime.utcnow().isoformat(),uid))
+        await safe_edit(query,f"🎡 SPIN COMPLETE!\\n\\nYou won ⭐ {reward} game points. Cash rewards are not awarded by the spin.",InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
+        return
+
+    if data == "game_leaderboard":
+        with connect() as db:
+            rows = db.execute("SELECT g.points,u.username FROM game_profiles g LEFT JOIN users u ON u.id=g.user_id ORDER BY g.points DESC LIMIT 10").fetchall()
+        lines = ["🏆 GAME LEADERBOARD\\n"]
+        if rows:
+            for i,row in enumerate(rows,1):
+                name = "@"+row["username"] if row["username"] else "Player"
+                lines.append(f"{i}. {name} — ⭐ {row['points']} points")
+        else:
+            lines.append("No players yet. Be the first!")
+        await safe_edit(query,"\\n".join(lines),InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
+        return
+
+    if data == "admin_games":
+        if not is_admin(uid):
+            await query.answer("Admin access only.",show_alert=True)
+            return
+        with connect() as db:
+            players=db.execute("SELECT COUNT(*) FROM game_profiles").fetchone()[0]
+            points=db.execute("SELECT COALESCE(SUM(points),0) FROM game_profiles").fetchone()[0]
+            plays=db.execute("SELECT COALESCE(SUM(games_played),0) FROM game_profiles").fetchone()[0]
+            cash=db.execute("SELECT COALESCE(SUM(CAST(balance AS REAL)),0) FROM task_rewards").fetchone()[0]
+            pending=db.execute("SELECT COUNT(*) FROM task_withdrawals WHERE status='PENDING'").fetchone()[0]
+        await safe_edit(query,"🎮 GAME CENTRE ADMIN\\n\\n"
+            f"👥 Players: {players}\\n⭐ Outstanding points: {points}\\n🎯 Games played: {plays}\\n"
+            f"💵 Combined task/game reward balances: ${cash:.2f} USDT\\n⏳ Pending withdrawals: {pending}\\n\\n"
+            "Daily quiz reward: $0.05 USDT once per player per day. Spin and Lucky Number award points only. "
+            "Cash withdrawals are manual and must be funded and approved by an admin.",
+            InlineKeyboardMarkup([[InlineKeyboardButton("💸 Review Withdrawals",callback_data="admin_task_withdrawals")],[InlineKeyboardButton("🔄 Refresh",callback_data="admin_games")],[InlineKeyboardButton("⬅️ Admin Panel",callback_data="admin_home")]]))
+        return
+
     if data == "admin_panel":
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
@@ -961,6 +1061,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")],
             [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")],
             [InlineKeyboardButton("💸 Task Withdrawals", callback_data="admin_task_withdrawals")],
+            [InlineKeyboardButton("🎮 Game Centre Settings", callback_data="admin_games")],
             [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
         ])
         await safe_edit(query, "🛠️ TON/GRAM EXCHANGE ADMIN PANEL", admin_keyboard)
@@ -1532,7 +1633,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
             return
-        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
+        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("🎮 Game Centre Settings", callback_data="admin_games")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
         await safe_edit(query, "🛠️ TON/GRAM EXCHANGE ADMIN PANEL", keyboard)
         return
 
@@ -2047,6 +2148,48 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ensure_user(user)
 
     mode = ctx.user_data.get("mode")
+
+    if mode == "game_number_guess":
+        try:
+            guess=int(text)
+            if guess<1 or guess>5: raise ValueError
+        except ValueError:
+            await message.reply_text("Enter a whole number from 1 to 5.")
+            return
+        target=ctx.user_data.pop("game_number_target",None)
+        ctx.user_data.pop("mode",None)
+        won=(target is not None and guess==target)
+        with connect() as db:
+            db.execute("INSERT OR IGNORE INTO game_profiles(user_id,points,games_played,updated) VALUES(?,0,0,?)",(uid,datetime.utcnow().isoformat()))
+            db.execute("UPDATE game_profiles SET points=points+?,games_played=games_played+1,updated=? WHERE user_id=?",(10 if won else 0,datetime.utcnow().isoformat(),uid))
+        await message.reply_text("🎉 Correct! You earned 10 points." if won else f"Not this time. The number was {target}. No points awarded.",reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
+        return
+
+    if mode == "game_quiz_answer":
+        answer=text.strip().lower()
+        if answer not in ("a","b","c"):
+            await message.reply_text("Reply with A, B or C.")
+            return
+        ctx.user_data.pop("mode",None)
+        today=date.today().isoformat()
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            cur=db.execute("INSERT OR IGNORE INTO game_daily(user_id,play_date,game) VALUES(?,?,?)",(uid,today,"quiz"))
+            if cur.rowcount:
+                db.execute("INSERT OR IGNORE INTO game_profiles(user_id,points,games_played,updated) VALUES(?,0,0,?)",(uid,datetime.utcnow().isoformat()))
+                if answer=="b":
+                    db.execute("UPDATE game_profiles SET points=points+5,games_played=games_played+1,updated=? WHERE user_id=?",(datetime.utcnow().isoformat(),uid))
+                    db.execute("INSERT OR IGNORE INTO task_rewards(user_id,balance,earned_total) VALUES(?,?,?)",(uid,"0.00","0.00"))
+                    db.execute("UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+0.05),earned_total=printf('%.2f',CAST(earned_total AS REAL)+0.05) WHERE user_id=?",(uid,))
+                else:
+                    db.execute("UPDATE game_profiles SET games_played=games_played+1,updated=? WHERE user_id=?",(datetime.utcnow().isoformat(),uid))
+        if not cur.rowcount:
+            await message.reply_text("Today's quiz attempt has already been used.")
+        elif answer=="b":
+            await message.reply_text("✅ Correct! You earned 5 points and $0.05 USDT in your rewards balance. Withdrawals start at $5 and are manually reviewed.",reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("💵 View Rewards",callback_data="rewards_dashboard")],[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
+        else:
+            await message.reply_text("❌ Incorrect. The answer was B) Telegram. Try again tomorrow.",reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
+        return
 
     if mode == "sell_rate_edit":
         if not is_admin(uid):
