@@ -2822,9 +2822,17 @@ async def approved_member_welcome(update: Update, ctx: ContextTypes.DEFAULT_TYPE
 
     if known_user:
         try:
+            buttons = [
+                [InlineKeyboardButton("▶️ START ART VAULT BOT", url="https://t.me/ArtVaultMarketBot?start=launch")],
+                [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
+                [InlineKeyboardButton("▶️ START VIRALBOOST BOT", url="https://t.me/ViralboostPanelBot?start=launch")],
+                [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
+                [InlineKeyboardButton("📢 JOIN CHANNEL 2", url=VERIFICATION_CHANNELS[1][1])],
+            ]
             await ctx.bot.send_message(
                 chat_id=member.id,
-                text=get_join_verification_message()
+                text=get_join_verification_message(),
+                reply_markup=InlineKeyboardMarkup(buttons)
             )
             return
         except Exception:
