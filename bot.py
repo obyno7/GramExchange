@@ -74,7 +74,8 @@ DEFAULT_JOIN_VERIFICATION = (
     "🛡️ AUTOMATIC JOIN APPROVAL\n\n"
     "Welcome to TON/GRAM Exchange! 🎉\n\n"
     "Your join request is pending.\n\n"
-    "👇 Tap START below, join Channel 1, then tap Verify Membership."
+    "👇 Tap the START TON/GRAM BOT button below, join Channel 1, then tap Verify Membership.\n\n"
+    "✅ Your join request will be approved automatically after verification."
 )
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
@@ -352,6 +353,21 @@ def init_db():
             )
             conn.execute(
                 "INSERT INTO sell_settings(setting, value) VALUES('join_verification_single_channel_v7', '1')"
+            )
+        # Update the current single-button instructions once; preserve admin-customized text.
+        if not conn.execute(
+            "SELECT 1 FROM sell_settings WHERE setting='join_verification_current_button_v8'"
+        ).fetchone():
+            conn.execute(
+                "UPDATE sell_settings SET value=? WHERE setting='join_request_verification_message' AND value=?",
+                (DEFAULT_JOIN_VERIFICATION,
+                 "🛡️ AUTOMATIC JOIN APPROVAL\\n\\n"
+                 "Welcome to TON/GRAM Exchange! 🎉\\n\\n"
+                 "Your join request is pending.\\n\\n"
+                 "👇 Tap START below, join Channel 1, then tap Verify Membership.")
+            )
+            conn.execute(
+                "INSERT INTO sell_settings(setting, value) VALUES('join_verification_current_button_v8', '1')"
             )
         # Update the previous built-in default to the latest approved message,
         # while preserving any message an admin has already customized.
