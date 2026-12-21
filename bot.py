@@ -697,7 +697,6 @@ async def notify_admin(ctx, oid):
         f"━━━━━━━━━━━━━━━━━━\n"
         f"Type: {o['kind']}\n"
         f"Customer: {username}\n"
-        f"Telegram ID: {o['user_id']}\n"
         f"Details: {o['details']}\n"
         f"Amount: {o['amount']}\n"
         f"Payment method: {payment_method}\n"
@@ -2123,8 +2122,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         buttons = []
 
         for order in rows:
+            customer = get_user(order["user_id"])
+            customer_name = ("@" + customer["username"]) if customer and customer["username"] else f"User ID: {order['user_id']} (no username)"
             message += (
                 f"Order #{order['id']} — {order['kind']}\n"
+                f"Customer: {customer_name}\n"
                 f"Amount: ${order['amount']}\n"
                 f"Details: {order['details']}\n"
                 f"Status: {order['status']}\n"
@@ -2161,9 +2163,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await query.answer("Order not found.", show_alert=True)
             return
 
+        customer = get_user(order["user_id"])
+        customer_name = ("@" + customer["username"]) if customer and customer["username"] else f"User ID: {order['user_id']} (no username)"
         message = (
             f"📦 ORDER #{oid}\n\n"
-            f"User ID: {order['user_id']}\n"
+            f"Customer: {customer_name}\n"
             f"Type: {order['kind']}\n"
             f"Details: {order['details']}\n"
             f"Amount: ${order['amount']}\n"
