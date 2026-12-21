@@ -945,6 +945,10 @@ async def admin_command(update, ctx):
         ],
 
         [
+            InlineKeyboardButton("⭐ Stars Management", callback_data="admin_stars_home")
+        ],
+
+        [
             InlineKeyboardButton(
                 "⬅️ Main Menu",
                 callback_data="menu"
@@ -1216,6 +1220,84 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardMarkup([[InlineKeyboardButton("💸 Review Withdrawals",callback_data="admin_task_withdrawals")],[InlineKeyboardButton("🔄 Refresh",callback_data="admin_games")],[InlineKeyboardButton("⬅️ Admin Panel",callback_data="admin_home")]]))
         return
 
+    if data == "admin_stars_home":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        await safe_edit(
+            query,
+            "⭐ TELEGRAM STARS MANAGEMENT\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            "Manage Stars received by TON/GRAM Exchange.\\n\\n"
+            "Choose an option:",
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("💰 View Stars Balance", callback_data="admin_stars_balance")],
+                [InlineKeyboardButton("📊 Transaction History", callback_data="admin_stars_history")],
+                [InlineKeyboardButton("💸 Withdrawal Guide", callback_data="admin_stars_withdrawal")],
+                [InlineKeyboardButton("🔄 Refresh Balance", callback_data="admin_stars_balance")],
+                [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_panel")]
+            ])
+        )
+        return
+
+    if data == "admin_stars_history":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        try:
+            result = await ctx.bot.get_star_transactions(offset=0, limit=10)
+            transactions = getattr(result, "transactions", []) or []
+            if not transactions:
+                history_text = "📊 No Stars transactions were returned."
+            else:
+                lines = []
+                for tx in transactions[:10]:
+                    tx_date = getattr(tx, "date", None)
+                    date_text = tx_date.strftime("%Y-%m-%d %H:%M") if hasattr(tx_date, "strftime") else str(tx_date or "Date unavailable")
+                    source = getattr(tx, "source", None)
+                    source_user = getattr(source, "user", None) if source else None
+                    who = f"User {source_user.id}" if source_user else "Telegram Stars transaction"
+                    lines.append(f"• {getattr(tx, 'amount', '?')} XTR — {date_text}\\n  {who}")
+                history_text = "\\n\\n".join(lines)
+            await safe_edit(
+                query,
+                "📊 RECENT STARS TRANSACTIONS\\n"
+                "━━━━━━━━━━━━━━━━━━\\n"
+                f"{history_text}",
+                InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🔄 Refresh History", callback_data="admin_stars_history")],
+                    [InlineKeyboardButton("⬅️ Stars Management", callback_data="admin_stars_home")]
+                ])
+            )
+        except Exception:
+            logging.exception("Could not retrieve Telegram Stars transactions")
+            await safe_edit(
+                query,
+                "⚠️ Transaction history is unavailable right now. Please try again.",
+                InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Stars Management", callback_data="admin_stars_home")]])
+            )
+        return
+
+    if data == "admin_stars_withdrawal":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        await safe_edit(
+            query,
+            "💸 WITHDRAW BOT TELEGRAM STARS\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            "Bot Stars cannot be withdrawn directly by this bot's admin button.\\n\\n"
+            "Telegram requires the bot owner to generate a one-time withdrawal link through the owner-authorized Telegram Stars revenue process. The link then opens Fragment, where the owner completes the withdrawal to a TON wallet.\\n\\n"
+            "⭐ Telegram's usual eligibility rules include a 21-day waiting period and a minimum of 1,000 eligible Stars. Availability can vary by account and region.\\n\\n"
+            "🔐 Never send your Telegram password or 2-step verification code to this bot or to anyone.\\n\\n"
+            "Use the bot owner's Telegram account to check the Stars revenue/withdrawal option. This panel can show the bot balance and transaction history, but it cannot create the private withdrawal link itself.",
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("🔄 Check Stars Balance", callback_data="admin_stars_balance")],
+                [InlineKeyboardButton("⬅️ Stars Management", callback_data="admin_stars_home")]
+            ])
+        )
+        return
+
     if data == "admin_stars_balance":
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
@@ -1260,7 +1342,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")],
             [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")],
             [InlineKeyboardButton("💸 Task Withdrawals", callback_data="admin_task_withdrawals")],
-            [InlineKeyboardButton("⭐ Bot Stars Balance", callback_data="admin_stars_balance")],
+            [InlineKeyboardButton("⭐ Stars Management", callback_data="admin_stars_home")],
             [InlineKeyboardButton("🎮 Game Centre Settings", callback_data="admin_games")],
             [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
         ])
