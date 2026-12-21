@@ -1284,14 +1284,19 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         await safe_edit(
             query,
-            "💸 WITHDRAW BOT TELEGRAM STARS\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "Bot Stars cannot be withdrawn directly by this bot's admin button.\n\n"
-            "Telegram requires the bot owner to generate a one-time withdrawal link through the owner-authorized Telegram Stars revenue process. The link then opens Fragment, where the owner completes the withdrawal to a TON wallet.\n\n"
-            "⭐ Telegram's usual eligibility rules include a 21-day waiting period and a minimum of 1,000 eligible Stars. Availability can vary by account and region.\n\n"
-            "🔐 Never send your Telegram password or 2-step verification code to this bot or to anyone.\n\n"
-            "Use the bot owner's Telegram account to check the Stars revenue/withdrawal option. This panel can show the bot balance and transaction history, but it cannot create the private withdrawal link itself.",
+            "💸 WITHDRAW BOT TELEGRAM STARS\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            "Follow these steps using the Telegram account that OWNS this bot:\\n\\n"
+            "1️⃣ Open this bot's profile in Telegram.\\n"
+            "2️⃣ Tap Edit.\\n"
+            "3️⃣ Tap Balance to open the bot's Stars balance.\\n"
+            "4️⃣ Check Available Balance, then tap Withdraw if Telegram makes it available.\\n"
+            "5️⃣ Complete Telegram's security check. Telegram will open a one-time Fragment page.\\n"
+            "6️⃣ Enter your TON wallet address on Fragment and confirm.\\n\\n"
+            "⭐ Usually, Stars become withdrawable 21 days after they are earned, and the minimum is 1,000 eligible Stars. Telegram decides the actual available amount and eligibility.\\n\\n"
+            "🔐 Never send your Telegram password or 2-step verification code to this bot or anyone else. Only the bot owner can withdraw. This panel cannot create the private Fragment link.",
             InlineKeyboardMarkup([
+                [InlineKeyboardButton("🤖 Open TON/GRAM Bot Profile", url="https://t.me/tonGramExchangebot")],
                 [InlineKeyboardButton("🔄 Check Stars Balance", callback_data="admin_stars_balance")],
                 [InlineKeyboardButton("⬅️ Stars Management", callback_data="admin_stars_home")]
             ])
