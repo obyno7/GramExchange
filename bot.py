@@ -3,7 +3,7 @@ import sqlite3
 import shutil
 import logging
 import secrets
-from datetime import datetime, date
+from datetime import datetime, date, timezone
 from decimal import Decimal, InvalidOperation
 
 from dotenv import load_dotenv
@@ -1059,14 +1059,16 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     ensure_user(query.from_user)
 
-    # Record user button usage. Admin clicks are excluded so this reflects customers.
-    if uid not in ADMIN_IDS:
+    # Record every inline-button click from customers (never count admins).
+    if not is_admin(uid):
         try:
+            clicked_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
             with connect() as db:
                 db.execute(
                     "INSERT INTO button_clicks(user_id, callback_data, clicked_at) VALUES(?,?,?)",
-                    (uid, str(data or "unknown")[:128], datetime.now().isoformat())
+                    (uid, str(data or "unknown")[:128], clicked_at)
                 )
+            logging.info("Recorded customer button click: user_id=%s callback=%s", uid, str(data or "unknown")[:128])
         except Exception:
             logging.exception("Could not record button usage analytics")
 
