@@ -1216,6 +1216,37 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardMarkup([[InlineKeyboardButton("💸 Review Withdrawals",callback_data="admin_task_withdrawals")],[InlineKeyboardButton("🔄 Refresh",callback_data="admin_games")],[InlineKeyboardButton("⬅️ Admin Panel",callback_data="admin_home")]]))
         return
 
+    if data == "admin_stars_balance":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        try:
+            balance = await ctx.bot.get_my_star_balance()
+            amount = getattr(balance, "amount", balance)
+            nanostar_amount = getattr(balance, "nanostar_amount", 0) or 0
+            if nanostar_amount:
+                stars_text = f"{amount + nanostar_amount / 1_000_000_000:.9f}".rstrip("0").rstrip(".")
+            else:
+                stars_text = str(amount)
+            await safe_edit(
+                query,
+                "⭐ BOT TELEGRAM STARS BALANCE\\n\\n"
+                f"Available Stars: {stars_text} XTR\\n\\n"
+                "This is the Stars balance held by this bot, not your personal Telegram balance.",
+                InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🔄 Refresh", callback_data="admin_stars_balance")],
+                    [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_panel")]
+                ])
+            )
+        except Exception:
+            logging.exception("Could not retrieve the bot's Telegram Stars balance")
+            await safe_edit(
+                query,
+                "⚠️ I couldn't retrieve the bot's Stars balance right now. Please try again later.",
+                InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_panel")]])
+            )
+        return
+
     if data == "admin_panel":
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
@@ -1229,6 +1260,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")],
             [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")],
             [InlineKeyboardButton("💸 Task Withdrawals", callback_data="admin_task_withdrawals")],
+            [InlineKeyboardButton("⭐ Bot Stars Balance", callback_data="admin_stars_balance")],
             [InlineKeyboardButton("🎮 Game Centre Settings", callback_data="admin_games")],
             [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
         ])
