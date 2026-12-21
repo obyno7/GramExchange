@@ -756,7 +756,8 @@ async def make_order(
 
     )
 
-    await notify_admin(ctx, oid)
+    # Do not notify admins when an order is merely created.
+    # Admin alerts are sent after a payment reference is submitted or Telegram confirms payment.
 
 
 # START COMMAND
