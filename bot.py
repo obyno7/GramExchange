@@ -1226,9 +1226,9 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         await safe_edit(
             query,
-            "⭐ TELEGRAM STARS MANAGEMENT\\n"
-            "━━━━━━━━━━━━━━━━━━\\n"
-            "Manage Stars received by TON/GRAM Exchange.\\n\\n"
+            "⭐ TELEGRAM STARS MANAGEMENT\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "Manage Stars received by TON/GRAM Exchange.\n\n"
             "Choose an option:",
             InlineKeyboardMarkup([
                 [InlineKeyboardButton("💰 View Stars Balance", callback_data="admin_stars_balance")],
@@ -1257,12 +1257,12 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     source = getattr(tx, "source", None)
                     source_user = getattr(source, "user", None) if source else None
                     who = f"User {source_user.id}" if source_user else "Telegram Stars transaction"
-                    lines.append(f"• {getattr(tx, 'amount', '?')} XTR — {date_text}\\n  {who}")
-                history_text = "\\n\\n".join(lines)
+                    lines.append(f"• {getattr(tx, 'amount', '?')} XTR — {date_text}\n  {who}")
+                history_text = "\n\n".join(lines)
             await safe_edit(
                 query,
-                "📊 RECENT STARS TRANSACTIONS\\n"
-                "━━━━━━━━━━━━━━━━━━\\n"
+                "📊 RECENT STARS TRANSACTIONS\n"
+                "━━━━━━━━━━━━━━━━━━\n"
                 f"{history_text}",
                 InlineKeyboardMarkup([
                     [InlineKeyboardButton("🔄 Refresh History", callback_data="admin_stars_history")],
@@ -1284,12 +1284,12 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         await safe_edit(
             query,
-            "💸 WITHDRAW BOT TELEGRAM STARS\\n"
-            "━━━━━━━━━━━━━━━━━━\\n"
-            "Bot Stars cannot be withdrawn directly by this bot's admin button.\\n\\n"
-            "Telegram requires the bot owner to generate a one-time withdrawal link through the owner-authorized Telegram Stars revenue process. The link then opens Fragment, where the owner completes the withdrawal to a TON wallet.\\n\\n"
-            "⭐ Telegram's usual eligibility rules include a 21-day waiting period and a minimum of 1,000 eligible Stars. Availability can vary by account and region.\\n\\n"
-            "🔐 Never send your Telegram password or 2-step verification code to this bot or to anyone.\\n\\n"
+            "💸 WITHDRAW BOT TELEGRAM STARS\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "Bot Stars cannot be withdrawn directly by this bot's admin button.\n\n"
+            "Telegram requires the bot owner to generate a one-time withdrawal link through the owner-authorized Telegram Stars revenue process. The link then opens Fragment, where the owner completes the withdrawal to a TON wallet.\n\n"
+            "⭐ Telegram's usual eligibility rules include a 21-day waiting period and a minimum of 1,000 eligible Stars. Availability can vary by account and region.\n\n"
+            "🔐 Never send your Telegram password or 2-step verification code to this bot or to anyone.\n\n"
             "Use the bot owner's Telegram account to check the Stars revenue/withdrawal option. This panel can show the bot balance and transaction history, but it cannot create the private withdrawal link itself.",
             InlineKeyboardMarkup([
                 [InlineKeyboardButton("🔄 Check Stars Balance", callback_data="admin_stars_balance")],
