@@ -2110,7 +2110,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
         with connect() as db:
             rows = db.execute(
-                "SELECT * FROM orders WHERE UPPER(status)='PENDING' "
+                "SELECT * FROM orders WHERE UPPER(status) IN ('PENDING','PAID') "
                 "ORDER BY id DESC LIMIT 20"
             ).fetchall()
 
@@ -2118,7 +2118,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_edit(query, "✅ No pending orders.")
             return
 
-        message = "📋 PENDING ORDERS\n\n"
+        message = "📋 ORDERS AWAITING REVIEW / FULFILMENT\n\n"
 
         buttons = []
 
@@ -2127,6 +2127,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 f"Order #{order['id']} — {order['kind']}\n"
                 f"Amount: ${order['amount']}\n"
                 f"Details: {order['details']}\n"
+                f"Status: {order['status']}\n"
                 "--------------------\n"
             )
 
@@ -2217,7 +2218,22 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 await query.answer("Order not found.", show_alert=True)
                 return
 
-            if str(order["status"]).upper() != "PENDING":
+            current_status = str(order["status"]).upper()
+            order_reference = str(order["reference"] or "")
+
+            # A Stars invoice order cannot be approved until Telegram's
+            # successful_payment update has recorded the charge ID.
+            if order_reference.startswith((
+                "PAYMENT:TELEGRAM_STARS:",
+                "PAYMENT:SELL_STARS:"
+            )):
+                await query.answer(
+                    "Payment is NOT confirmed by Telegram yet. Do not approve this order.",
+                    show_alert=True
+                )
+                return
+
+            if current_status not in ("PENDING", "PAID"):
                 await query.answer(
                     "This order has already been processed.",
                     show_alert=True
@@ -2729,10 +2745,29 @@ async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_T
                 return
             is_sell_order = order["kind"] == "SELL_STARS"
             paid_prefix = "SELL_STARS_PAID" if is_sell_order else "TELEGRAM_STARS_PAID"
-            db.execute(
-                "UPDATE orders SET reference=? WHERE id=?",
-                (f"{paid_prefix}:{payment.telegram_payment_charge_id}", oid)
+            charge_reference = f"{paid_prefix}:{payment.telegram_payment_charge_id}"
+
+            # Telegram may retry updates. Never attach one charge to two orders.
+            duplicate = db.execute(
+                "SELECT id FROM orders WHERE reference=? AND id<>?",
+                (charge_reference, oid)
+            ).fetchone()
+            if duplicate:
+                await update.effective_message.reply_text(
+                    "This Telegram payment transaction is already linked to another order. Contact support."
+                )
+                return
+
+            updated = db.execute(
+                "UPDATE orders SET reference=?, status='PAID' "
+                "WHERE id=? AND status='PENDING'",
+                (charge_reference, oid)
             )
+            if updated.rowcount != 1:
+                await update.effective_message.reply_text(
+                    f"Payment for order #{oid} could not be safely recorded. Contact support."
+                )
+                return
         await update.effective_message.reply_text(
             f"✅ TELEGRAM STARS PAYMENT RECEIVED\n\n"
             f"Order: #{oid}\n"
