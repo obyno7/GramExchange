@@ -2675,6 +2675,36 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
+# ADMIN TELEGRAM STARS BALANCE
+# ==========================================
+
+async def starsbalance_command(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        await update.effective_message.reply_text("⛔ Admin access only.")
+        return
+
+    try:
+        balance = await ctx.bot.get_my_star_balance()
+        amount = getattr(balance, "amount", balance)
+        nanostar_amount = getattr(balance, "nanostar_amount", 0) or 0
+        if nanostar_amount:
+            stars_text = f"{amount + nanostar_amount / 1_000_000_000:.9f}".rstrip("0").rstrip(".")
+        else:
+            stars_text = str(amount)
+
+        await update.effective_message.reply_text(
+            "⭐ BOT TELEGRAM STARS BALANCE\n\n"
+            f"Available Stars: {stars_text} XTR\n\n"
+            "This is the Stars balance held by this bot, not your personal Telegram balance."
+        )
+    except Exception:
+        logging.exception("Could not retrieve the bot's Telegram Stars balance")
+        await update.effective_message.reply_text(
+            "⚠️ I couldn't retrieve the bot's Stars balance right now. Please try again later."
+        )
+
+
+# ==========================================
 # ADMIN BROADCAST COMMAND
 # ==========================================
 
@@ -2959,6 +2989,7 @@ def main():
     app.add_handler(CommandHandler("admin", admin_command))
     app.add_handler(CommandHandler("orders", orders_command))
     app.add_handler(CommandHandler("help", help_command))
+    app.add_handler(CommandHandler("starsbalance", starsbalance_command))
     app.add_handler(CommandHandler("broadcast", broadcast_command))
     app.add_handler(ChatJoinRequestHandler(join_request_handler))
     app.add_handler(ChatMemberHandler(approved_member_welcome, ChatMemberHandler.CHAT_MEMBER))
