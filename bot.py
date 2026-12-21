@@ -164,6 +164,15 @@ def init_db():
         );
         INSERT OR IGNORE INTO bot_analytics(metric, value) VALUES('total_visits', 0);
 
+        CREATE TABLE IF NOT EXISTS button_clicks(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            callback_data TEXT NOT NULL,
+            clicked_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_button_clicks_clicked_at ON button_clicks(clicked_at);
+        CREATE INDEX IF NOT EXISTS idx_button_clicks_callback ON button_clicks(callback_data);
+
         CREATE TABLE IF NOT EXISTS orders(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER,
@@ -1050,6 +1059,17 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     ensure_user(query.from_user)
 
+    # Record user button usage. Admin clicks are excluded so this reflects customers.
+    if uid not in ADMIN_IDS:
+        try:
+            with connect() as db:
+                db.execute(
+                    "INSERT INTO button_clicks(user_id, callback_data, clicked_at) VALUES(?,?,?)",
+                    (uid, str(data or "unknown")[:128], datetime.now().isoformat())
+                )
+        except Exception:
+            logging.exception("Could not record button usage analytics")
+
     # GAME CENTRE
     if data == "games_home":
         with connect() as db:
@@ -1342,6 +1362,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")],
             [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")],
             [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")],
+            [InlineKeyboardButton("📈 User Button Analytics", callback_data="admin_button_analytics")],
             [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")],
             [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")],
             [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")],
@@ -1920,8 +1941,80 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
             return
-        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("🎮 Game Centre Settings", callback_data="admin_games")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
+        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📈 User Button Analytics", callback_data="admin_button_analytics")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("🎮 Game Centre Settings", callback_data="admin_games")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
         await safe_edit(query, "🛠️ TON/GRAM EXCHANGE ADMIN PANEL", keyboard)
+        return
+
+    if data == "admin_button_analytics":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        with connect() as db:
+            total_clicks = db.execute("SELECT COUNT(*) FROM button_clicks").fetchone()[0]
+            unique_users = db.execute("SELECT COUNT(DISTINCT user_id) FROM button_clicks").fetchone()[0]
+            clicks_7d = db.execute(
+                "SELECT COUNT(*) FROM button_clicks WHERE clicked_at >= datetime('now','-7 days')"
+            ).fetchone()[0]
+            unique_7d = db.execute(
+                "SELECT COUNT(DISTINCT user_id) FROM button_clicks WHERE clicked_at >= datetime('now','-7 days')"
+            ).fetchone()[0]
+            top_buttons = db.execute(
+                "SELECT callback_data, COUNT(*) AS clicks, COUNT(DISTINCT user_id) AS users "
+                "FROM button_clicks GROUP BY callback_data ORDER BY clicks DESC LIMIT 12"
+            ).fetchall()
+            recent_days = db.execute(
+                "SELECT substr(clicked_at,1,10) AS day, COUNT(*) AS clicks "
+                "FROM button_clicks WHERE clicked_at >= datetime('now','-6 days') "
+                "GROUP BY day ORDER BY day DESC LIMIT 7"
+            ).fetchall()
+
+        label_names = {
+            "menu": "Main Menu",
+            "back": "Back / Return",
+            "buy_menu": "Buy Stars",
+            "sell_menu": "Sell Stars",
+            "verification_menu": "Verification",
+            "my_orders": "My Orders",
+            "escrow": "Escrow",
+            "referral": "Referral",
+            "games_home": "Game Centre",
+            "tasks": "Tasks",
+            "rewards_dashboard": "Task Rewards",
+            "support": "Support",
+            "faq": "FAQ",
+            "about": "About",
+            "vouches": "Vouches",
+            "admin_button_analytics": "Button Analytics",
+        }
+        lines = [
+            "📈 USER BUTTON ANALYTICS",
+            "━━━━━━━━━━━━━━━━━━",
+            f"🖱️ Total button clicks: {total_clicks}",
+            f"👥 Users who clicked: {unique_users}",
+            f"📅 Clicks in last 7 days: {clicks_7d}",
+            f"👤 Active users in last 7 days: {unique_7d}",
+            "",
+            "🏆 MOST-USED BUTTONS (ALL TIME)",
+        ]
+        if top_buttons:
+            for index, row in enumerate(top_buttons, 1):
+                raw = row["callback_data"]
+                label = label_names.get(raw, raw.replace("_", " ").replace(":", " · "))
+                lines.append(f"{index}. {label} — {row['clicks']} clicks / {row['users']} users")
+        else:
+            lines.append("No user button clicks recorded yet. New clicks will appear here.")
+        lines.extend(["", "📆 DAILY CLICKS (LAST 7 DAYS)"])
+        if recent_days:
+            for row in recent_days:
+                lines.append(f"• {row['day']}: {row['clicks']} clicks")
+        else:
+            lines.append("No activity recorded yet.")
+        lines.append("\nOnly non-admin user clicks are counted. Tracking starts after this update.")
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🔄 Refresh Analytics", callback_data="admin_button_analytics")],
+            [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
+        ])
+        await safe_edit(query, "\n".join(lines), keyboard)
         return
 
     if data == "admin_stats":
