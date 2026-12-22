@@ -822,13 +822,12 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     "UPDATE welcome_tokens SET used=1 WHERE token=? AND used=0",
                     (token,)
                 )
-                buttons = [
-                    [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
-                            [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
-                        ]
                 await update.message.reply_text(
-                    get_join_verification_message(),
-                    reply_markup=InlineKeyboardMarkup(buttons)
+                    get_join_welcome_message()
+                )
+                logging.info(
+                    "Sent private join welcome through personal link: user_id=%s",
+                    tg_user.id
                 )
             else:
                 await update.message.reply_text(
@@ -3127,14 +3126,14 @@ async def approved_member_welcome(update: Update, ctx: ContextTypes.DEFAULT_TYPE
 
     if known_user:
         try:
-            buttons = [
-                    [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
-                    [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
-                ]
             await ctx.bot.send_message(
                 chat_id=member.id,
-                text=get_join_verification_message(),
-                reply_markup=InlineKeyboardMarkup(buttons)
+                text=get_join_welcome_message()
+            )
+            logging.info(
+                "Sent private join welcome: chat_id=%s user_id=%s",
+                chat.id,
+                member.id
             )
             return
         except Exception:
