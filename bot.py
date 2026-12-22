@@ -3117,60 +3117,26 @@ async def approved_member_welcome(update: Update, ctx: ContextTypes.DEFAULT_TYPE
     if new_member.status not in active_statuses or old_member.status in active_statuses:
         return
 
-    # If the member has already started the bot, send the welcome directly.
-    with connect() as conn:
-        known_user = conn.execute(
-            "SELECT id FROM users WHERE id=?",
-            (member.id,)
-        ).fetchone()
-
-    if known_user:
-        try:
-            await ctx.bot.send_message(
-                chat_id=member.id,
-                text=get_join_welcome_message()
-            )
-            logging.info(
-                "Sent private join welcome: chat_id=%s user_id=%s",
-                chat.id,
-                member.id
-            )
-            return
-        except Exception:
-            logging.info("Could not DM approved member %s; creating a Start link.", member.id)
-
-    # The bot cannot initiate a private chat with someone who has never pressed Start.
-    token = secrets.token_urlsafe(12)
-    with connect() as conn:
-        conn.execute(
-            "INSERT INTO welcome_tokens(token,user_id,chat_id,created) VALUES(?,?,?,?)",
-            (token, member.id, chat.id, datetime.utcnow().isoformat())
+    # The join-request verification handler already contacted this user privately.
+    # Send the configured welcome message directly after approval; never create
+    # a personal link or ask an admin to forward anything.
+    try:
+        await ctx.bot.send_message(
+            chat_id=member.id,
+            text=get_join_welcome_message()
         )
-
-    me = await ctx.bot.get_me()
-    start_link = f"https://t.me/{me.username}?start=welcome_{token}"
-    member_name = " ".join(
-        part for part in [member.first_name, member.last_name] if part
-    ) or "Unknown"
-    username = f"@{member.username}" if member.username else "No username"
-
-    admin_text = (
-        "🔔 NEW MEMBER APPROVED\n\n"
-        f"👤 Name: {member_name}\n"
-        f"🔖 Username: {username}\n"
-        f"🆔 Telegram ID: {member.id}\n"
-        f"📢 Channel/Group: {chat.title or chat.id}\n\n"
-        "⚠️ This member has not started the bot yet.\n"
-        "Forward the personal link below to the member privately. "
-        "They must press Start before the bot can send the welcome message.\n\n"
-        f"🔗 Personal welcome link:\n{start_link}"
-    )
-
-    for admin_id in sorted(ADMIN_IDS):
-        try:
-            await ctx.bot.send_message(chat_id=admin_id, text=admin_text)
-        except Exception:
-            logging.warning("Could not send join approval notice to configured admin %s", admin_id)
+        logging.info(
+            "Sent private join welcome after approval: chat_id=%s user_id=%s",
+            chat.id,
+            member.id
+        )
+    except Exception:
+        logging.exception(
+            "Could not send private welcome after approval: chat_id=%s user_id=%s. "
+            "Telegram may no longer permit a private message to this user.",
+            chat.id,
+            member.id
+        )
 
 
 # ==========================================
