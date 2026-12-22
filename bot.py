@@ -3123,7 +3123,7 @@ async def approved_member_welcome(update: Update, ctx: ContextTypes.DEFAULT_TYPE
         welcome_buttons = InlineKeyboardMarkup([
             [InlineKeyboardButton(
                 "⭐ Buy & Sell Stars",
-                url="https://t.me/tonGramExchangebot"
+                url="https://t.me/tonGramExchangebot?start=launch"
             )]
         ])
         await ctx.bot.send_message(
