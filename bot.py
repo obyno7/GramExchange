@@ -1019,6 +1019,69 @@ async def orders_command(update, ctx):
     )
 
 
+# ADMIN TRANSACTION HISTORY COMMAND
+
+async def transactions_command(update, ctx):
+    if not is_admin(update.effective_user.id):
+        await update.message.reply_text("⛔ Admin access only.")
+        return
+
+    with connect() as conn:
+        total = conn.execute("SELECT COUNT(*) FROM orders").fetchone()[0]
+        pending = conn.execute(
+            "SELECT COUNT(*) FROM orders WHERE UPPER(COALESCE(status,'')) IN ('PENDING','PAID')"
+        ).fetchone()[0]
+        approved = conn.execute(
+            "SELECT COUNT(*) FROM orders WHERE UPPER(COALESCE(status,'')) IN ('APPROVED','COMPLETED','SUCCESS')"
+        ).fetchone()[0]
+        rejected = conn.execute(
+            "SELECT COUNT(*) FROM orders WHERE UPPER(COALESCE(status,'')) IN ('REJECTED','FAILED','CANCELLED')"
+        ).fetchone()[0]
+        rows = conn.execute(
+            """
+            SELECT o.id, o.user_id, o.kind, o.details, o.amount, o.status,
+                   o.reference, o.created, COALESCE(u.username, '') AS username
+            FROM orders o
+            LEFT JOIN users u ON u.id=o.user_id
+            ORDER BY o.id DESC
+            LIMIT 12
+            """
+        ).fetchall()
+
+    lines = [
+        "📊 TON/GRAM EXCHANGE TRANSACTIONS",
+        "━━━━━━━━━━━━━━━━━━",
+        f"📦 Total orders: {total}",
+        f"⏳ Pending / paid: {pending}",
+        f"✅ Approved / completed: {approved}",
+        f"❌ Rejected / failed: {rejected}",
+        "",
+        "🧾 LATEST TRANSACTIONS"
+    ]
+    if not rows:
+        lines.append("No transactions have been recorded yet.")
+    else:
+        for order in rows:
+            username = "@" + order["username"] if order["username"] else "No username"
+            reference = order["reference"] or "Not provided"
+            created = order["created"] or "Date unavailable"
+            lines.extend([
+                "",
+                f"#{order['id']} — {order['kind'] or 'ORDER'}",
+                f"User: {username} (ID: {order['user_id']})",
+                f"Details: {order['details'] or '—'}",
+                f"Amount: {order['amount'] or '—'}",
+                f"Status: {order['status'] or 'UNKNOWN'}",
+                f"Reference: {reference}",
+                f"Date: {created}"
+            ])
+
+    lines.extend(["", "🔄 Run /transactions again to refresh."])
+    await update.message.reply_text("\n".join(lines))
+
+
+
+
 # HELP COMMAND
 
 async def help_command(update, ctx):
@@ -3173,6 +3236,7 @@ def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("admin", admin_command))
     app.add_handler(CommandHandler("orders", orders_command))
+    app.add_handler(CommandHandler("transactions", transactions_command))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("starsbalance", starsbalance_command))
     app.add_handler(CommandHandler("broadcast", broadcast_command))
