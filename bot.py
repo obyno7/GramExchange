@@ -929,6 +929,13 @@ async def admin_command(update, ctx):
 
         [
             InlineKeyboardButton(
+                "🧾 Transactions",
+                callback_data="admin_transactions"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
                 "📢 Broadcast",
                 callback_data="admin_broadcast"
             )
@@ -1023,7 +1030,7 @@ async def orders_command(update, ctx):
 
 async def transactions_command(update, ctx):
     if not is_admin(update.effective_user.id):
-        await update.message.reply_text("⛔ Admin access only.")
+        await update.effective_message.reply_text("⛔ Admin access only.")
         return
 
     with connect() as conn:
@@ -1077,7 +1084,7 @@ async def transactions_command(update, ctx):
             ])
 
     lines.extend(["", "🔄 Run /transactions again to refresh."])
-    await update.message.reply_text("\n".join(lines))
+    await update.effective_message.reply_text("\n".join(lines))
 
 
 
@@ -1133,6 +1140,13 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             logging.info("Recorded customer button click: user_id=%s callback=%s", uid, str(data or "unknown")[:128])
         except Exception:
             logging.exception("Could not record button usage analytics")
+
+    if data == "admin_transactions":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+        await transactions_command(update, ctx)
+        return
 
     # GAME CENTRE
     if data == "games_home":
