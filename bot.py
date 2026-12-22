@@ -3117,13 +3117,19 @@ async def approved_member_welcome(update: Update, ctx: ContextTypes.DEFAULT_TYPE
     if new_member.status not in active_statuses or old_member.status in active_statuses:
         return
 
-    # The join-request verification handler already contacted this user privately.
-    # Send the configured welcome message directly after approval; never create
-    # a personal link or ask an admin to forward anything.
+    # Send the configured welcome message with a direct link to the exchange bot.
+    # No personal link or admin-forwarding step is needed.
     try:
+        welcome_buttons = InlineKeyboardMarkup([
+            [InlineKeyboardButton(
+                "⭐ Buy & Sell Stars",
+                url="https://t.me/tonGramExchangebot"
+            )]
+        ])
         await ctx.bot.send_message(
             chat_id=member.id,
-            text=get_join_welcome_message()
+            text=get_join_welcome_message(),
+            reply_markup=welcome_buttons
         )
         logging.info(
             "Sent private join welcome after approval: chat_id=%s user_id=%s",
