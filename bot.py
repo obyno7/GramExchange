@@ -891,7 +891,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         f"⭐ Buy Stars\n"
         f"💎 Premium\n"
         f"🛡️ Escrow\n\n"
-        f"Rate: ${RATE} per Star\n"
+        f"Rate: ${get_sell_rate()} per Star\n"
         f"Your USDT Balance: ${balance:.2f}\n\n"
         "👇 Choose an option:",
 
@@ -1123,8 +1123,17 @@ async def help_command(update, ctx):
 from telegram.error import BadRequest
 
 
+async def safe_answer(query, text=None, show_alert=False):
+    """Answer a callback once; ignore the harmless already-answered response."""
+    try:
+        await query.answer(text=text, show_alert=show_alert)
+    except BadRequest:
+        pass
+
+
 async def safe_edit(query, text, reply_markup=None):
-    """Edit a Telegram message without crashing if nothing changed."""
+    """Acknowledge the callback and edit its message safely."""
+    await safe_answer(query)
     try:
         await query.edit_message_text(
             text=text,
@@ -1136,7 +1145,6 @@ async def safe_edit(query, text, reply_markup=None):
 
 async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    await query.answer()
 
     uid = query.from_user.id
     data = query.data
@@ -1160,6 +1168,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not is_admin(uid):
             await query.answer("Admin access only.", show_alert=True)
             return
+        await safe_answer(query)
         await transactions_command(update, ctx)
         return
 
@@ -1455,6 +1464,8 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")],
             [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")],
             [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")],
+            [InlineKeyboardButton("👥 LIVE USER STATISTICS", callback_data="admin_user_stats")],
+            [InlineKeyboardButton("🧾 Transactions", callback_data="admin_transactions")],
             [InlineKeyboardButton("📈 User Button Analytics", callback_data="admin_button_analytics")],
             [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")],
             [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")],
@@ -1501,25 +1512,39 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # TON WALLET INFO FROM BUY STARS
     # --------------------------------------
     if data == "buy_ton_wallet":
+        pending = ctx.user_data.get("pending_purchase")
+        if not pending:
+            await query.answer("Please select a Stars package first.", show_alert=True)
+            return
         wallet_address = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
+        oid = create_order(uid, pending["kind"], pending["details"], pending["amount"])
+        with connect() as db:
+            db.execute(
+                "UPDATE orders SET reference=? WHERE id=?",
+                ("PAYMENT:TON_PENDING", oid)
+            )
+        ctx.user_data.pop("pending_purchase", None)
+        ctx.user_data["wallet_payment_order_id"] = oid
+        ctx.user_data["mode"] = "wallet_reference"
         await safe_edit(
             query,
-            "💎 TON/GRAM WALLET INFORMATION\n"
+            "💎 TON/GRAM WALLET PAYMENT\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
-            "Use this wallet for separate TON transfers only.\n\n"
-            "💳 OFFICIAL TON/GRAM WALLET ADDRESS\n"
+            f"Order: #{oid}\n"
+            f"Item: {pending['details']}\n"
+            f"Order value: ${Decimal(pending['amount']):.2f} USD\n\n"
+            "💳 TON wallet address:\n"
             f"{wallet_address}\n\n"
-            "📋 Tap the button below to copy the wallet address.\n"
-            "🔒 Before sending, double-check the address and make sure "
-            "you are using the TON network.\n\n"
-            "⚡ TON network transactions are confirmed automatically on-chain "
-            "once processed by the network.",
+            "⚠️ IMPORTANT: Contact support to confirm the exact TON amount before sending. "
+            "Do not transfer until you have the confirmed amount.\n\n"
+            "After payment, send the TON transaction hash in this chat. "
+            "The admin will verify it manually. This bot does NOT automatically detect or confirm TON transfers.",
             InlineKeyboardMarkup([
                 [InlineKeyboardButton(
                     "📋 Copy Wallet Address",
                     copy_text=CopyTextButton(text=wallet_address)
                 )],
-                [InlineKeyboardButton("⬅️ Back to Buy Stars", callback_data="buy_menu")]
+                [InlineKeyboardButton("❌ Cancel", callback_data="back")]
             ])
         )
         return
@@ -2579,13 +2604,17 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             # successful_payment update has recorded the charge ID.
             if order_reference.startswith((
                 "PAYMENT:TELEGRAM_STARS:",
-                "PAYMENT:SELL_STARS:"
+                "PAYMENT:SELL_STARS:",
+                "PAYMENT:TON_PENDING"
             )):
                 await query.answer(
-                    "Payment is NOT confirmed by Telegram yet. Do not approve this order.",
+                    "Payment is NOT verified yet. Do not approve this order.",
                     show_alert=True
                 )
                 return
+            if order_reference.startswith("TON_TX:"):
+                # A TON transaction hash is only a claim until the admin checks it on-chain.
+                logging.info("Admin reviewing TON transaction reference for order %s", oid)
 
             if current_status not in ("PENDING", "PAID"):
                 await query.answer(
@@ -2926,6 +2955,37 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # --------------------------------------
     # PAYMENT REFERENCE
     # --------------------------------------
+
+    if mode == "wallet_reference":
+        oid = ctx.user_data.get("wallet_payment_order_id")
+        if not oid:
+            ctx.user_data.pop("mode", None)
+            await message.reply_text("Your wallet payment session expired. Open Buy Stars and start again.")
+            return
+        order = get_order(oid)
+        if not order or order["user_id"] != uid or str(order["status"]).upper() != "PENDING":
+            ctx.user_data.pop("mode", None)
+            ctx.user_data.pop("wallet_payment_order_id", None)
+            await message.reply_text("This wallet payment order is no longer available. Please contact support.")
+            return
+        tx_hash = text.strip()
+        if not (20 <= len(tx_hash) <= 160) or not all(ch.isalnum() or ch in "_-=" for ch in tx_hash):
+            await message.reply_text("Please send the TON transaction hash only (20–160 letters/numbers).")
+            return
+        with connect() as db:
+            db.execute(
+                "UPDATE orders SET reference=? WHERE id=? AND user_id=? AND status='PENDING'",
+                ("TON_TX:" + tx_hash, oid, uid)
+            )
+        ctx.user_data.pop("mode", None)
+        ctx.user_data.pop("wallet_payment_order_id", None)
+        await message.reply_text(
+            f"✅ TON TRANSACTION REFERENCE RECEIVED\n\nOrder: #{oid}\n"
+            "Your transaction hash has been sent to the admin for manual verification. "
+            "Your order is NOT paid or approved until the admin verifies the transfer."
+        )
+        await notify_admin(ctx, oid)
+        return
 
     if mode == "reference":
         oid = ctx.user_data.get("order_id")
