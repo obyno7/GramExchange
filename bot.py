@@ -902,6 +902,26 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 # ADMIN COMMAND
 
+def admin_panel_keyboard():
+    """Consistent, compact admin navigation used by /admin and all admin back buttons."""
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending"),
+         InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")],
+        [InlineKeyboardButton("📊 Bot Statistics", callback_data="admin_stats"),
+         InlineKeyboardButton("👥 Live User Stats", callback_data="admin_user_stats")],
+        [InlineKeyboardButton("🧾 Transactions", callback_data="admin_transactions"),
+         InlineKeyboardButton("📈 Button Analytics", callback_data="admin_button_analytics")],
+        [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast"),
+         InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")],
+        [InlineKeyboardButton("🛡️ Join Verification", callback_data="admin_join_verification"),
+         InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")],
+        [InlineKeyboardButton("💸 Task Withdrawals", callback_data="admin_task_withdrawals"),
+         InlineKeyboardButton("⭐ Stars Management", callback_data="admin_stars_home")],
+        [InlineKeyboardButton("🎮 Game Centre Settings", callback_data="admin_games")],
+        [InlineKeyboardButton("🏠 Main Menu", callback_data="menu")]
+    ])
+
+
 async def admin_command(update, ctx):
 
     if not is_admin(update.effective_user.id):
@@ -912,80 +932,7 @@ async def admin_command(update, ctx):
 
         return
 
-    keyboard = InlineKeyboardMarkup([
-
-        [
-            InlineKeyboardButton(
-                "📥 Pending Orders",
-                callback_data="admin_pending"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "💰 Manage Prices",
-                callback_data="admin_prices"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "📊 Statistics",
-                callback_data="admin_stats"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "👥 LIVE USER STATISTICS",
-                callback_data="admin_user_stats"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "🧾 Transactions",
-                callback_data="admin_transactions"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "📢 Broadcast",
-                callback_data="admin_broadcast"
-            )
-        ],
-
-        [
-            InlineKeyboardButton(
-                "⭐ Add Vouch",
-                callback_data="admin_vouch"
-            )
-        ],
-
-        [
-            InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")
-        ],
-
-        [
-            InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")
-        ],
-        [
-            InlineKeyboardButton("💸 Task Withdrawals", callback_data="admin_task_withdrawals")
-        ],
-
-        [
-            InlineKeyboardButton("⭐ Stars Management", callback_data="admin_stars_home")
-        ],
-
-        [
-            InlineKeyboardButton(
-                "⬅️ Main Menu",
-                callback_data="menu"
-            )
-        ]
-
-    ])
+    keyboard = admin_panel_keyboard()
 
     await update.message.reply_text(
         "🛠️ TON/GRAM EXCHANGE ADMIN PANEL",
@@ -1460,23 +1407,15 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not is_admin(uid):
             await safe_answer(query, "Admin access only.", show_alert=True)
             return
-        admin_keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")],
-            [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")],
-            [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")],
-            [InlineKeyboardButton("👥 LIVE USER STATISTICS", callback_data="admin_user_stats")],
-            [InlineKeyboardButton("🧾 Transactions", callback_data="admin_transactions")],
-            [InlineKeyboardButton("📈 User Button Analytics", callback_data="admin_button_analytics")],
-            [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")],
-            [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")],
-            [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")],
-            [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")],
-            [InlineKeyboardButton("💸 Task Withdrawals", callback_data="admin_task_withdrawals")],
-            [InlineKeyboardButton("⭐ Stars Management", callback_data="admin_stars_home")],
-            [InlineKeyboardButton("🎮 Game Centre Settings", callback_data="admin_games")],
-            [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
-        ])
-        await safe_edit(query, "🛠️ TON/GRAM EXCHANGE ADMIN PANEL", admin_keyboard)
+        await safe_edit(
+            query,
+            "🛠️ TON/GRAM EXCHANGE\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "👑 ADMIN CONTROL CENTRE\n\n"
+            "Manage orders, payments, users, promotions and bot settings.\n"
+            "Select a section below:",
+            admin_panel_keyboard()
+        )
         return
 
     # --------------------------------------
@@ -2059,8 +1998,15 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not is_admin(uid):
             await safe_answer(query, "Admin access only.", show_alert=True)
             return
-        keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📈 User Button Analytics", callback_data="admin_button_analytics")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("🎮 Game Centre Settings", callback_data="admin_games")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
-        await safe_edit(query, "🛠️ TON/GRAM EXCHANGE ADMIN PANEL", keyboard)
+        await safe_edit(
+            query,
+            "🛠️ TON/GRAM EXCHANGE\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "👑 ADMIN CONTROL CENTRE\n\n"
+            "Manage orders, payments, users, promotions and bot settings.\n"
+            "Select a section below:",
+            admin_panel_keyboard()
+        )
         return
 
     if data == "admin_button_analytics":
