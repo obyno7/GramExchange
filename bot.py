@@ -3,7 +3,7 @@ import sqlite3
 import shutil
 import logging
 import secrets
-from datetime import datetime, date, timezone
+from datetime import datetime, date, timezone, timedelta
 from decimal import Decimal, InvalidOperation
 
 from dotenv import load_dotenv
@@ -413,6 +413,13 @@ def init_db():
             conn.execute("ALTER TABLE tasks ADD COLUMN chat_id INTEGER")
         conn.execute("INSERT OR IGNORE INTO tasks(id,title,link,created,chat_id) VALUES(1,?,?,?,?)", ("Join TON Community", "https://t.me/+Qt3rBcjY358zNzM0", datetime.utcnow().isoformat(), -1004386241997))
         conn.execute("INSERT OR IGNORE INTO tasks(id,title,link,created,chat_id) VALUES(2,?,?,?,?)", ("Join Updates Channel", "https://t.me/+f2hvfkO2bAYwYWRk", datetime.utcnow().isoformat(), -1003805174638))
+        # Track first registration and latest activity for monthly user analytics.
+        user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
+        if "created_at" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN created_at TEXT")
+        if "last_active_at" not in user_columns:
+            conn.execute("ALTER TABLE users ADD COLUMN last_active_at TEXT")
+
         # Seed the default customer packages when the database is first created.
         for quantity, price in BUY_PACKAGES.items():
             conn.execute(
@@ -494,16 +501,17 @@ def set_join_verification_message(message):
 
 def ensure_user(u):
 
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with connect() as conn:
 
         conn.execute(
-            "INSERT OR IGNORE INTO users(id,username) VALUES(?,?)",
-            (u.id, u.username or "")
+            "INSERT OR IGNORE INTO users(id,username,created_at,last_active_at) VALUES(?,?,?,?)",
+            (u.id, u.username or "", now, now)
         )
 
         conn.execute(
-            "UPDATE users SET username=? WHERE id=?",
-            (u.username or "", u.id)
+            "UPDATE users SET username=?, last_active_at=? WHERE id=?",
+            (u.username or "", now, u.id)
         )
 
 
@@ -924,6 +932,13 @@ async def admin_command(update, ctx):
             InlineKeyboardButton(
                 "📊 Statistics",
                 callback_data="admin_stats"
+            )
+        ],
+
+        [
+            InlineKeyboardButton(
+                "👥 LIVE USER STATISTICS",
+                callback_data="admin_user_stats"
             )
         ],
 
@@ -2093,6 +2108,50 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
         ])
         await safe_edit(query, "\n".join(lines), keyboard)
+        return
+
+    if data == "admin_user_stats":
+        if not is_admin(uid):
+            await query.answer("Admin access only.", show_alert=True)
+            return
+
+        now = datetime.now(timezone.utc)
+        month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
+        active_start = (now - timedelta(days=30)).isoformat(timespec="seconds")
+        with connect() as db:
+            total_users = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            new_this_month = db.execute(
+                "SELECT COUNT(*) FROM users WHERE created_at IS NOT NULL AND created_at >= ?",
+                (month_start,)
+            ).fetchone()[0]
+            active_30d = db.execute(
+                "SELECT COUNT(*) FROM users WHERE last_active_at IS NOT NULL AND last_active_at >= ?",
+                (active_start,)
+            ).fetchone()[0]
+            visits_30d = db.execute(
+                "SELECT COUNT(*) FROM button_clicks WHERE clicked_at >= ?",
+                (active_start,)
+            ).fetchone()[0]
+            new_today = db.execute(
+                "SELECT COUNT(*) FROM users WHERE created_at IS NOT NULL AND created_at >= ?",
+                (now.replace(hour=0, minute=0, second=0, microsecond=0).isoformat(timespec="seconds"),)
+            ).fetchone()[0]
+
+        stats_text = (
+            "👥 LIVE USER STATISTICS\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            f"👤 Total registered users: {total_users}\\n"
+            f"🆕 New users this month: {new_this_month}\\n"
+            f"📅 New users today: {new_today}\\n"
+            f"🟢 Active users (last 30 days): {active_30d}\\n"
+            f"🖱️ Button clicks (last 30 days): {visits_30d}\\n\\n"
+            "🔄 Tap Refresh to update these figures.\\n"
+            "ℹ️ Monthly registration tracking starts from this update. Older accounts without a saved registration date are included in the total, but not in the new-this-month count."
+        )
+        await safe_edit(query, stats_text, InlineKeyboardMarkup([
+            [InlineKeyboardButton("🔄 Refresh User Statistics", callback_data="admin_user_stats")],
+            [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
+        ]))
         return
 
     if data == "admin_stats":
