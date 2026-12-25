@@ -1166,7 +1166,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_transactions":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         await safe_answer(query)
         await transactions_command(update, ctx)
@@ -1207,7 +1207,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         with connect() as db:
             used = db.execute("SELECT 1 FROM game_daily WHERE user_id=? AND play_date=? AND game='quiz'",(uid,today)).fetchone()
         if used:
-            await query.answer("Today's quiz attempt has already been used.",show_alert=True)
+            await safe_answer(query, "Today's quiz attempt has already been used.",show_alert=True)
             return
         ctx.user_data.pop("mode", None)
         quiz_text = (
@@ -1235,7 +1235,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if data.startswith("game_quiz_answer:"):
         answer = data.split(":", 1)[1].lower()
         if answer not in ("a", "b", "c"):
-            await query.answer("Invalid answer.", show_alert=True)
+            await safe_answer(query, "Invalid answer.", show_alert=True)
             return
         today = date.today().isoformat()
         now = datetime.utcnow().isoformat()
@@ -1269,7 +1269,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                         (now, uid)
                     )
         if not cur.rowcount:
-            await query.answer("Today's quiz attempt has already been used.", show_alert=True)
+            await safe_answer(query, "Today's quiz attempt has already been used.", show_alert=True)
             return
         if answer == "b":
             result_text = (
@@ -1302,7 +1302,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         with connect() as db:
             used = db.execute("SELECT 1 FROM game_daily WHERE user_id=? AND play_date=? AND game='spin'",(uid,today)).fetchone()
             if used:
-                await query.answer("Your daily spin has already been used.",show_alert=True)
+                await safe_answer(query, "Your daily spin has already been used.",show_alert=True)
                 return
             reward = random.choice([0,5,10,15,20])
             db.execute("INSERT INTO game_daily(user_id,play_date,game) VALUES(?,?,?)",(uid,today,"spin"))
@@ -1326,7 +1326,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_games":
         if not is_admin(uid):
-            await query.answer("Admin access only.",show_alert=True)
+            await safe_answer(query, "Admin access only.",show_alert=True)
             return
         with connect() as db:
             players=db.execute("SELECT COUNT(*) FROM game_profiles").fetchone()[0]
@@ -1344,7 +1344,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_stars_home":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         await safe_edit(
             query,
@@ -1364,7 +1364,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_stars_history":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         try:
             result = await ctx.bot.get_star_transactions(offset=0, limit=10)
@@ -1402,7 +1402,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_stars_withdrawal":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         await safe_edit(
             query,
@@ -1427,7 +1427,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_stars_balance":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         try:
             balance = await ctx.bot.get_my_star_balance()
@@ -1458,7 +1458,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_panel":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         admin_keyboard = InlineKeyboardMarkup([
             [InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")],
@@ -1514,7 +1514,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if data == "buy_ton_wallet":
         pending = ctx.user_data.get("pending_purchase")
         if not pending:
-            await query.answer("Please select a Stars package first.", show_alert=True)
+            await safe_answer(query, "Please select a Stars package first.", show_alert=True)
             return
         wallet_address = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
         oid = create_order(uid, pending["kind"], pending["details"], pending["amount"])
@@ -1595,7 +1595,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         quantity = int(data.split(":")[1])
         packages = get_buy_packages()
         if quantity not in packages:
-            await query.answer("Invalid package.", show_alert=True)
+            await safe_answer(query, "Invalid package.", show_alert=True)
             return
         ctx.user_data["pending_purchase"] = {
             "kind": "BUY_STARS",
@@ -1642,7 +1642,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if data.startswith("paymethod:"):
         pending = ctx.user_data.get("pending_purchase")
         if not pending:
-            await query.answer("Choose a package again.", show_alert=True)
+            await safe_answer(query, "Choose a package again.", show_alert=True)
             return
 
         method = data.split(":", 1)[1]
@@ -1678,7 +1678,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             )
             return
 
-        await query.answer("Only Telegram Stars payments are accepted.", show_alert=True)
+        await safe_answer(query, "Only Telegram Stars payments are accepted.", show_alert=True)
         return
 
     # --------------------------------------
@@ -1689,7 +1689,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         quantity = ctx.user_data.get("sell_quantity")
         amount = ctx.user_data.get("sell_amount")
         if not quantity or not amount or ctx.user_data.get("mode") != "sell_payout_method":
-            await query.answer("Please start your Sell Stars order again.", show_alert=True)
+            await safe_answer(query, "Please start your Sell Stars order again.", show_alert=True)
             return
         ctx.user_data["mode"] = "sell_wallet"
         await safe_edit(
@@ -1753,7 +1753,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if data.startswith("escrow_role:"):
         role = data.split(":", 1)[1]
         if role not in ("buyer", "seller"):
-            await query.answer("Invalid role.", show_alert=True)
+            await safe_answer(query, "Invalid role.", show_alert=True)
             return
         ctx.user_data.clear()
         ctx.user_data["mode"] = "escrow_description"
@@ -1828,7 +1828,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ).fetchone()
 
             if user and user["daily"] == today:
-                await query.answer(
+                await safe_answer(query, 
                     "You have already checked in today.",
                     show_alert=True
                 )
@@ -1964,14 +1964,14 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         order = get_order(oid)
 
         if not order or order["user_id"] != uid:
-            await query.answer(
+            await safe_answer(query, 
                 "This order does not belong to you.",
                 show_alert=True
             )
             return
 
         if str(order["status"]).upper() != "PENDING":
-            await query.answer(
+            await safe_answer(query, 
                 "This order is no longer pending.",
                 show_alert=True
             )
@@ -1991,7 +1991,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # ADMIN PRICE MANAGEMENT
     if data == "admin_prices":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         packages = get_buy_packages()
         message = (
@@ -2016,7 +2016,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "sell_rate_edit":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         ctx.user_data["mode"] = "sell_rate_edit"
         await safe_edit(
@@ -2027,7 +2027,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith("price_edit:"):
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         ctx.user_data["mode"] = "price_edit"
         ctx.user_data["price_quantity"] = int(data.split(":")[1])
@@ -2036,7 +2036,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "price_add":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         ctx.user_data["mode"] = "price_add"
         await safe_edit(query, "Send package quantity and USD price separated by a space. Example: 200 3.46")
@@ -2044,11 +2044,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith("price_delete:"):
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         quantity = int(data.split(":")[1])
         delete_buy_package(quantity)
-        await query.answer("Package deleted.")
+        await safe_answer(query, "Package deleted.")
         packages = get_buy_packages()
         message = "Package deleted.\n\nOpen Manage Prices to view the updated BUY and SELL prices."
         buttons = [[InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]
@@ -2057,7 +2057,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_home":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         keyboard = InlineKeyboardMarkup([[InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending")], [InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("📊 Statistics", callback_data="admin_stats")], [InlineKeyboardButton("📈 User Button Analytics", callback_data="admin_button_analytics")], [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast")], [InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")], [InlineKeyboardButton("🛡️ Join Request Verification Message", callback_data="admin_join_verification")], [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")], [InlineKeyboardButton("🎮 Game Centre Settings", callback_data="admin_games")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
         await safe_edit(query, "🛠️ TON/GRAM EXCHANGE ADMIN PANEL", keyboard)
@@ -2065,7 +2065,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_button_analytics":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         with connect() as db:
             total_clicks = db.execute("SELECT COUNT(*) FROM button_clicks").fetchone()[0]
@@ -2137,7 +2137,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_user_stats":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
 
         now = datetime.now(timezone.utc)
@@ -2181,7 +2181,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_stats":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         with connect() as db:
             total_users = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
@@ -2210,7 +2210,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_broadcast":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         ctx.user_data["mode"] = "broadcast"
         await safe_edit(query, "📢 Send the message you want to broadcast to all bot users.")
@@ -2218,7 +2218,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_vouch":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         ctx.user_data["mode"] = "add_vouch"
         await safe_edit(query, "⭐ Send the vouch text to add.")
@@ -2226,7 +2226,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_join_verification":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         ctx.user_data["mode"] = "join_verification_edit"
         await safe_edit(
@@ -2239,7 +2239,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_join_welcome":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         ctx.user_data["mode"] = "join_welcome_edit"
         await safe_edit(
@@ -2259,10 +2259,10 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 (token,)
             ).fetchone()
         if not verification or int(verification["user_id"]) != uid:
-            await query.answer("This verification request is invalid.", show_alert=True)
+            await safe_answer(query, "This verification request is invalid.", show_alert=True)
             return
         if verification["approved"]:
-            await query.answer("Your group request has already been approved.", show_alert=True)
+            await safe_answer(query, "Your group request has already been approved.", show_alert=True)
             return
         missing = []
         try:
@@ -2274,13 +2274,13 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     missing.append(channel_id)
         except Exception:
             logging.exception("Join request channel membership check failed")
-            await query.answer(
+            await safe_answer(query, 
                 "I couldn't check channel membership. The bot must be an admin in the required channel.",
                 show_alert=True
             )
             return
         if missing:
-            await query.answer("Join both required channels, then verify again.", show_alert=True)
+            await safe_answer(query, "Join both required channels, then verify again.", show_alert=True)
             return
         try:
             await ctx.bot.approve_chat_join_request(
@@ -2295,7 +2295,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             )
         except Exception:
             logging.exception("Automatic join request approval failed")
-            await query.answer(
+            await safe_answer(query, 
                 "Verification passed, but Telegram could not approve the request. Please contact an admin.",
                 show_alert=True
             )
@@ -2305,28 +2305,28 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try:
             task_id = int(data.split(":", 1)[1])
         except ValueError:
-            await query.answer("Invalid task.", show_alert=True)
+            await safe_answer(query, "Invalid task.", show_alert=True)
             return
         with connect() as db:
             task = db.execute("SELECT id,title,link,chat_id FROM tasks WHERE id=?", (task_id,)).fetchone()
             existing = db.execute("SELECT id FROM task_claims WHERE task_id=? AND user_id=?", (task_id,uid)).fetchone()
         if not task:
-            await query.answer("Task not found.", show_alert=True)
+            await safe_answer(query, "Task not found.", show_alert=True)
             return
         if existing:
-            await query.answer("You have already earned this task reward.", show_alert=True)
+            await safe_answer(query, "You have already earned this task reward.", show_alert=True)
             return
         if not task["chat_id"]:
-            await query.answer("Task channel ID is missing. Contact an admin.", show_alert=True)
+            await safe_answer(query, "Task channel ID is missing. Contact an admin.", show_alert=True)
             return
         try:
             member = await ctx.bot.get_chat_member(int(task["chat_id"]), uid)
         except Exception as exc:
             logging.warning("Private channel verification failed: %s", exc)
-            await query.answer("Verification failed. Confirm the bot is an administrator in this channel and the channel ID is correct.", show_alert=True)
+            await safe_answer(query, "Verification failed. Confirm the bot is an administrator in this channel and the channel ID is correct.", show_alert=True)
             return
         if member.status not in ("member", "administrator", "creator"):
-            await query.answer("Join the channel first, then verify again.", show_alert=True)
+            await safe_answer(query, "Join the channel first, then verify again.", show_alert=True)
             return
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -2335,9 +2335,9 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 db.execute("INSERT OR IGNORE INTO task_rewards(user_id,balance,earned_total) VALUES(?,?,?)", (uid,"0.00","0.00"))
                 db.execute("UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+0.50), earned_total=printf('%.2f',CAST(earned_total AS REAL)+0.50) WHERE user_id=?", (uid,))
         if not cur.rowcount:
-            await query.answer("This task was already credited.", show_alert=True)
+            await safe_answer(query, "This task was already credited.", show_alert=True)
             return
-        await query.answer("Verified! $0.50 USDT added.")
+        await safe_answer(query, "Verified! $0.50 USDT added.")
         await safe_edit(query, "TASK COMPLETED. $0.50 USDT has been added to your task rewards balance.", InlineKeyboardMarkup([[InlineKeyboardButton("View Rewards", callback_data="rewards_dashboard")], [InlineKeyboardButton("Back to Tasks", callback_data="tasks")]]))
         return
 
@@ -2365,7 +2365,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             row = db.execute("SELECT balance FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
         balance = Decimal(row["balance"]) if row else Decimal("0.00")
         if balance < Decimal("5.00"):
-            await query.answer("Minimum withdrawal is $5.00 USDT.", show_alert=True)
+            await safe_answer(query, "Minimum withdrawal is $5.00 USDT.", show_alert=True)
             return
         ctx.user_data["mode"] = "task_withdraw_wallet"
         await safe_edit(query, "Send your USDT wallet address and network name. Your request will be reviewed and paid manually by an admin.")
@@ -2373,7 +2373,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "admin_task_withdrawals":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         with connect() as db:
             rows = db.execute("SELECT * FROM task_withdrawals WHERE status='PENDING' ORDER BY id").fetchall()
@@ -2391,18 +2391,18 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith(("task_withdraw_paid:", "task_withdraw_reject:")):
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         action, raw_id = data.split(":", 1)
         try:
             wid = int(raw_id)
         except ValueError:
-            await query.answer("Invalid request.", show_alert=True)
+            await safe_answer(query, "Invalid request.", show_alert=True)
             return
         with connect() as db:
             w = db.execute("SELECT * FROM task_withdrawals WHERE id=?", (wid,)).fetchone()
             if not w or w["status"] != "PENDING":
-                await query.answer("Already processed or not found.", show_alert=True)
+                await safe_answer(query, "Already processed or not found.", show_alert=True)
                 return
             if action == "task_withdraw_paid":
                 db.execute("UPDATE task_withdrawals SET status='PAID',paid_at=? WHERE id=?", (datetime.utcnow().isoformat(),wid))
@@ -2414,13 +2414,13 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await ctx.bot.send_message(w["user_id"], "Task withdrawal #" + str(wid) + ": " + note)
         except Exception:
             pass
-        await query.answer("Withdrawal updated.")
+        await safe_answer(query, "Withdrawal updated.")
         await safe_edit(query, "Withdrawal #" + str(wid) + " updated.", InlineKeyboardMarkup([[InlineKeyboardButton("Refresh", callback_data="admin_task_withdrawals")], [InlineKeyboardButton("Admin Panel", callback_data="admin_home")]]))
         return
 
     if data == "admin_tasks":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         with connect() as db:
             task_rows = db.execute("SELECT id, title, link FROM tasks ORDER BY id DESC").fetchall()
@@ -2442,7 +2442,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "task_add":
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         ctx.user_data["mode"] = "task_add_title"
         await safe_edit(query, "➕ ADD COMMUNITY TASK\n\nSend the task title (example: Join TON Community).")
@@ -2450,16 +2450,16 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith("task_delete:"):
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
         try:
             task_id = int(data.split(":", 1)[1])
         except ValueError:
-            await query.answer("Invalid task.", show_alert=True)
+            await safe_answer(query, "Invalid task.", show_alert=True)
             return
         with connect() as db:
             db.execute("DELETE FROM tasks WHERE id=?", (task_id,))
-        await query.answer("Task removed.")
+        await safe_answer(query, "Task removed.")
         with connect() as db:
             task_rows = db.execute("SELECT id, title, link FROM tasks ORDER BY id DESC").fetchall()
         task_text = "📋 TASK MANAGEMENT\n\n"
@@ -2479,7 +2479,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data in ("admin_orders", "admin_pending"):
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
 
         with connect() as db:
@@ -2528,14 +2528,14 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith("view:"):
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
 
         oid = int(data.split(":")[1])
         order = get_order(oid)
 
         if not order:
-            await query.answer("Order not found.", show_alert=True)
+            await safe_answer(query, "Order not found.", show_alert=True)
             return
 
         customer = get_user(order["user_id"])
@@ -2582,7 +2582,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith("approve:"):
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
 
         oid = int(data.split(":")[1])
@@ -2594,7 +2594,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ).fetchone()
 
             if not order:
-                await query.answer("Order not found.", show_alert=True)
+                await safe_answer(query, "Order not found.", show_alert=True)
                 return
 
             current_status = str(order["status"]).upper()
@@ -2607,7 +2607,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 "PAYMENT:SELL_STARS:",
                 "PAYMENT:TON_PENDING"
             )):
-                await query.answer(
+                await safe_answer(query, 
                     "Payment is NOT verified yet. Do not approve this order.",
                     show_alert=True
                 )
@@ -2617,7 +2617,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 logging.info("Admin reviewing TON transaction reference for order %s", oid)
 
             if current_status not in ("PENDING", "PAID"):
-                await query.answer(
+                await safe_answer(query, 
                     "This order has already been processed.",
                     show_alert=True
                 )
@@ -2653,7 +2653,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data.startswith("reject:"):
         if not is_admin(uid):
-            await query.answer("Admin access only.", show_alert=True)
+            await safe_answer(query, "Admin access only.", show_alert=True)
             return
 
         oid = int(data.split(":")[1])
@@ -2665,11 +2665,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ).fetchone()
 
             if not order:
-                await query.answer("Order not found.", show_alert=True)
+                await safe_answer(query, "Order not found.", show_alert=True)
                 return
 
             if str(order["status"]).upper() != "PENDING":
-                await query.answer(
+                await safe_answer(query, 
                     "This order has already been processed.",
                     show_alert=True
                 )
@@ -2698,7 +2698,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    await query.answer("Unknown button.", show_alert=True)
+    await safe_answer(query, "Unknown button.", show_alert=True)
   # ==========================================
 # PART 4: TEXT HANDLER AND BOT STARTUP
 # ==========================================
