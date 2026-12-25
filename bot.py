@@ -2163,15 +2163,16 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ).fetchone()[0]
 
         stats_text = (
-            "👥 LIVE USER STATISTICS\\n"
-            "━━━━━━━━━━━━━━━━━━\\n"
-            f"👤 Total registered users: {total_users}\\n"
-            f"🆕 New users this month: {new_this_month}\\n"
-            f"📅 New users today: {new_today}\\n"
-            f"🟢 Active users (last 30 days): {active_30d}\\n"
-            f"🖱️ Button clicks (last 30 days): {visits_30d}\\n\\n"
-            "🔄 Tap Refresh to update these figures.\\n"
-            "ℹ️ Monthly registration tracking starts from this update. Older accounts without a saved registration date are included in the total, but not in the new-this-month count."
+            "👥 LIVE USER STATISTICS\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            f"👤 Total registered users: {total_users}\n\n"
+            f"🆕 New users this month: {new_this_month}\n"
+            f"📅 New users today: {new_today}\n\n"
+            f"🟢 Active users (last 30 days): {active_30d}\n"
+            f"🖱️ Button clicks (last 30 days): {visits_30d}\n\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "🔄 Tap Refresh to update these figures.\n\n"
+            "ℹ️ Registration tracking started with this update. Older accounts without a saved registration date are included in the total, but not in the new-user counts."
         )
         await safe_edit(query, stats_text, InlineKeyboardMarkup([
             [InlineKeyboardButton("🔄 Refresh User Statistics", callback_data="admin_user_stats")],
