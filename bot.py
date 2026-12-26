@@ -1,4 +1,5 @@
 import os
+import asyncio
 import sqlite3
 import shutil
 import logging
@@ -2837,7 +2838,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         country, currency = parts[0], parts[1].upper()
         try:
-            fx_rate = get_usd_fx_rate(currency)
+            fx_rate = await asyncio.to_thread(get_usd_fx_rate, currency)
             usd_amount = Decimal(str(ctx.user_data.get("sell_amount", "0")))
             local_amount = (usd_amount * fx_rate).quantize(Decimal("0.01"))
             if fx_rate <= 0 or usd_amount <= 0:
