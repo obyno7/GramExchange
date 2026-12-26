@@ -1478,11 +1478,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         username = SUPPORT.lstrip("@")
         await safe_edit(
             query,
-            "🌍 OTHER COUNTRIES — COMING SOON\\n"
-            "━━━━━━━━━━━━━━━━━━\\n\\n"
+            "🌍 OTHER COUNTRIES — COMING SOON\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
             "Bank transfer service is not available in some countries yet. "
-            "We are working to add more countries.\\n\\n"
-            "🆘 NEED HELP?\\n"
+            "We are working to add more countries.\n\n"
+            "🆘 NEED HELP?\n"
             f"Message our customer service team: @{username}",
             InlineKeyboardMarkup([
                 [InlineKeyboardButton("💬 Message Customer Service", url=f"https://t.me/{username}")],
@@ -1515,11 +1515,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             logging.exception("Could not calculate bank transfer quote for selected country %s", country)
             username = SUPPORT.lstrip("@")
             await query.message.reply_text(
-                f"🌍 BANK TRANSFER FOR {country} — COMING SOON\\n"
-                "━━━━━━━━━━━━━━━━━━\\n\\n"
+                f"🌍 BANK TRANSFER FOR {country} — COMING SOON\n"
+                "━━━━━━━━━━━━━━━━━━\n\n"
                 "We can't provide a reliable live exchange rate for this country right now. "
-                "Bank transfer service for this country is coming soon.\\n\\n"
-                "🆘 NEED HELP?\\n"
+                "Bank transfer service for this country is coming soon.\n\n"
+                "🆘 NEED HELP?\n"
                 f"Message our customer service team: @{username}",
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("💬 Message Customer Service", url=f"https://t.me/{username}")],
@@ -1541,23 +1541,23 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data["mode"] = "bank_payment_reference"
 
         await query.message.reply_text(
-            "🏦 BANK TRANSFER PAYMENT\\n"
-            "━━━━━━━━━━━━━━━━━━\\n\\n"
-            "📦 ORDER INFORMATION\\n"
-            f"Order: #{oid}\\n"
-            f"Item: {pending['details']}\\n\\n"
-            "💳 PAYMENT SUMMARY\\n"
-            f"Amount to pay: {local_amount:,.{decimals}f} {currency}\\n"
-            f"USD price: ${usd_amount:.2f}\\n"
-            f"Live indicative rate: 1 USD = {fx_rate} {currency}\\n\\n"
-            "🏦 BANK DETAILS\\n"
-            "Account name: Openhub\\n"
-            "Bank: Kuda\\n"
-            "Account number: 3003661489\\n\\n"
-            "⚠️ IMPORTANT\\n"
+            "🏦 BANK TRANSFER PAYMENT\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            "📦 ORDER INFORMATION\n"
+            f"Order: #{oid}\n"
+            f"Item: {pending['details']}\n\n"
+            "💳 PAYMENT SUMMARY\n"
+            f"Amount to pay: {local_amount:,.{decimals}f} {currency}\n"
+            f"USD price: ${usd_amount:.2f}\n"
+            f"Live indicative rate: 1 USD = {fx_rate} {currency}\n\n"
+            "🏦 BANK DETAILS\n"
+            "Account name: Openhub\n"
+            "Bank: Kuda\n"
+            "Account number: 3003661489\n\n"
+            "⚠️ IMPORTANT\n"
             "Kuda is a Nigerian NGN account. If your selected currency is not NGN, "
-            "use a service that converts your payment to NGN before it reaches this account.\\n\\n"
-            "📩 NEXT STEP\\n"
+            "use a service that converts your payment to NGN before it reaches this account.\n\n"
+            "📩 NEXT STEP\n"
             "After transferring, send your transaction reference here. "
             "Admin verification is manual.",
             reply_markup=InlineKeyboardMarkup([
