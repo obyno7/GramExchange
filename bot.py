@@ -2905,22 +2905,25 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"Estimated payout: {local_amount:,.2f} {currency}\n"
             f"USD reference: ${usd_amount:.2f}\n"
             f"Indicative rate: 1 USD = {fx_rate} {currency}\n\n"
-            "Send all details in one message using this format:\n"
-            "Account holder name: ...\n"
-            "Bank name: ...\n"
-            "Account number: ...\n"
-            "Phone number (optional): ...\n\n"
-            "Only send the bank details needed to receive your payout."
+            "Send all details in one message, one per line, in this order:\n"
+            "Your full name\n"
+            "Your bank name\n"
+            "Your account number\n"
+            "Phone number (optional)\n\n"
+            "You do not need to type labels such as 'Account number:'."
         )
         return
 
     if mode == "sell_bank_details":
-        # Accept labelled bank details flexibly (case, punctuation and separators).
+        # Accept both labelled details and the simple three-line format:
+        # name, bank, account number, with an optional fourth phone line.
+        lines = [
+            line.strip().lstrip("•-*▪️ ").strip()
+            for line in (text or "").splitlines()
+            if line.strip().lstrip("•-*▪️ ").strip()
+        ]
         fields = {}
-        for line in (text or "").splitlines():
-            line = line.strip().lstrip("•-*▪️ ").strip()
-            if not line:
-                continue
+        for line in lines:
             match = re.match(r"^([^:=—-]+)\s*[:=—-]\s*(.*)$", line)
             if not match:
                 continue
@@ -2933,6 +2936,10 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                           or fields.get("account") or fields.get("acctnumber"))
         phone = (fields.get("phonenumberoptional") or fields.get("phonenumber")
                  or fields.get("phone") or "")
+        if not (holder and bank and account_number) and len(lines) >= 3:
+            # Plain values without labels: first line=name, second=bank, third=account.
+            holder, bank, account_number = lines[:3]
+            phone = lines[3] if len(lines) >= 4 else ""
         # Phone is optional; only the first three fields are required.
         if not holder or not bank or not account_number or len(re.sub(r"\s+", "", account_number)) < 4:
             await message.reply_text(
