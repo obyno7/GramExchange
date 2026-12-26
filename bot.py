@@ -532,13 +532,23 @@ def get_user(uid):
 
 
 def get_country_currency(country):
-    """Resolve a country's ISO currency code when it is not in the local aliases."""
+    """Resolve common country names locally, then fall back to Rest Countries."""
+    name = str(country).strip().upper()
+    known_currencies = {
+        "INDIA": "INR",
+        "IRAN": "IRR",
+        "LUXEMBOURG": "EUR",
+        "LIECHTENSTEIN": "CHF",
+    }
+    if name in known_currencies:
+        return known_currencies[name]
+
     query = urllib.parse.quote(str(country).strip(), safe="")
     request = urllib.request.Request(
         f"https://restcountries.com/v3.1/name/{query}?fields=name,currencies",
         headers={"User-Agent": "TON-GRAM-Exchange/1.0"}
     )
-    with urllib.request.urlopen(request, timeout=6) as response:
+    with urllib.request.urlopen(request, timeout=10) as response:
         payload = json.loads(response.read().decode("utf-8"))
     if isinstance(payload, dict):
         payload = [payload]
@@ -550,19 +560,40 @@ def get_country_currency(country):
 
 
 def get_usd_fx_rate(currency):
-    """Fetch a current USD exchange rate for the requested ISO currency code."""
+    """Fetch USD rates from two public providers before reporting unavailable."""
     currency = str(currency).upper().strip()
     if currency == "USD":
         return Decimal("1")
-    request = urllib.request.Request(
-        "https://open.er-api.com/v6/latest/USD",
-        headers={"User-Agent": "TON-GRAM-Exchange/1.0"}
-    )
-    with urllib.request.urlopen(request, timeout=6) as response:
-        payload = json.loads(response.read().decode("utf-8"))
-    if payload.get("result") != "success" or currency not in payload.get("rates", {}):
-        raise ValueError("Exchange rate unavailable for " + currency)
-    return Decimal(str(payload["rates"][currency]))
+
+    headers = {"User-Agent": "TON-GRAM-Exchange/1.0"}
+    # Primary provider
+    try:
+        request = urllib.request.Request(
+            "https://open.er-api.com/v6/latest/USD", headers=headers
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        rate = (payload.get("rates") or {}).get(currency)
+        if payload.get("result") == "success" and rate is not None:
+            return Decimal(str(rate))
+    except Exception:
+        logging.exception("Primary FX provider failed for %s", currency)
+
+    # Independent fallback provider
+    try:
+        request = urllib.request.Request(
+            f"https://api.frankfurter.app/latest?from=USD&to={urllib.parse.quote(currency)}",
+            headers=headers
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        rate = (payload.get("rates") or {}).get(currency)
+        if rate is not None:
+            return Decimal(str(rate))
+    except Exception:
+        logging.exception("Fallback FX provider failed for %s", currency)
+
+    raise ValueError("Exchange rate unavailable for " + currency)
 
 
 
