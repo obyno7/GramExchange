@@ -2841,7 +2841,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "guineabissau": "XOF", "gambia": "GMD", "sierraleone": "SLE",
             "liberia": "LRD", "egypt": "EGP", "morocco": "MAD",
             "algeria": "DZD", "tunisia": "TND", "ethiopia": "ETB",
-            "rwanda": "RWF", "zambia": "ZMW", "zimbabwe": "ZiG",
+            "rwanda": "RWF", "zambia": "ZMW", "zimbabwe": "ZWL",
             "botswana": "BWP", "namibia": "NAD", "lesotho": "LSL",
             "eswatini": "SZL", "mozambique": "MZN", "angola": "AOA",
             "unitedstates": "USD", "usa": "USD", "america": "USD",
@@ -2868,10 +2868,10 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "brazil": "BRL", "mexico": "MXN", "argentina": "ARS",
             "chile": "CLP", "colombia": "COP", "peru": "PEN",
             "uruguay": "UYU", "paraguay": "PYG", "bolivia": "BOB",
-            "costa rica": "CRC", "panama": "PAB", "jamaica": "JMD",
+            "costarica": "CRC", "panama": "PAB", "jamaica": "JMD",
             "dominicanrepublic": "DOP", "trinidadandtobago": "TTD",
             "bahamas": "BSD", "barbados": "BBD", "ecuador": "USD",
-            "el salvador": "USD",
+            "elsalvador": "USD",
         }
         currency = country_currencies.get(country_key)
         if not country or not currency:
