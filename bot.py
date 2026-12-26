@@ -1669,9 +1669,9 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await safe_edit(
             query,
             "🏦 LOCAL BANK TRANSFER\n\n"
-            "Enter your country and 3-letter currency code, separated by a comma.\n"
-            "Example: Nigeria, NGN\n\n"
-            "Your USD payout will be converted using the latest available exchange rate."
+            "Enter your country only.\n"
+            "Example: Nigeria\n\n"
+            "I'll automatically detect your country's currency and calculate the estimated payout."
         )
         return
 
@@ -2830,13 +2830,56 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # --------------------------------------
 
     if mode == "sell_bank_country":
-        parts = [part.strip() for part in text.split(",", 1)]
-        if len(parts) != 2 or not parts[0] or not re.fullmatch(r"[A-Za-z]{3}", parts[1]):
+        country = (text or "").strip()
+        country_key = re.sub(r"[^a-z]", "", country.lower())
+        country_currencies = {
+            "nigeria": "NGN", "ghana": "GHS", "kenya": "KES",
+            "uganda": "UGX", "tanzania": "TZS", "southafrica": "ZAR",
+            "cameroon": "XAF", "senegal": "XOF", "ivorycoast": "XOF",
+            "cotedivoire": "XOF", "benin": "XOF", "togo": "XOF",
+            "burkinafaso": "XOF", "mali": "XOF", "niger": "XOF",
+            "guineabissau": "XOF", "gambia": "GMD", "sierraleone": "SLE",
+            "liberia": "LRD", "egypt": "EGP", "morocco": "MAD",
+            "algeria": "DZD", "tunisia": "TND", "ethiopia": "ETB",
+            "rwanda": "RWF", "zambia": "ZMW", "zimbabwe": "ZiG",
+            "botswana": "BWP", "namibia": "NAD", "lesotho": "LSL",
+            "eswatini": "SZL", "mozambique": "MZN", "angola": "AOA",
+            "unitedstates": "USD", "usa": "USD", "america": "USD",
+            "unitedkingdom": "GBP", "uk": "GBP", "britain": "GBP",
+            "canada": "CAD", "australia": "AUD", "newzealand": "NZD",
+            "ireland": "EUR", "germany": "EUR", "france": "EUR",
+            "italy": "EUR", "spain": "EUR", "portugal": "EUR",
+            "netherlands": "EUR", "belgium": "EUR", "austria": "EUR",
+            "finland": "EUR", "greece": "EUR", "cyprus": "EUR",
+            "malta": "EUR", "luxembourg": "EUR", "switzerland": "CHF",
+            "sweden": "SEK", "norway": "NOK", "denmark": "DKK",
+            "poland": "PLN", "czechrepublic": "CZK", "czechia": "CZK",
+            "hungary": "HUF", "romania": "RON", "bulgaria": "BGN",
+            "turkey": "TRY", "russia": "RUB", "ukraine": "UAH",
+            "india": "INR", "pakistan": "PKR", "bangladesh": "BDT",
+            "srilanka": "LKR", "nepal": "NPR", "china": "CNY",
+            "japan": "JPY", "southkorea": "KRW", "singapore": "SGD",
+            "malaysia": "MYR", "indonesia": "IDR", "philippines": "PHP",
+            "thailand": "THB", "vietnam": "VND", "hongkong": "HKD",
+            "taiwan": "TWD", "saudiarabia": "SAR", "uae": "AED",
+            "unitedarabemirates": "AED", "qatar": "QAR", "kuwait": "KWD",
+            "bahrain": "BHD", "oman": "OMR", "israel": "ILS",
+            "jordan": "JOD", "lebanon": "LBP", "iraq": "IQD",
+            "brazil": "BRL", "mexico": "MXN", "argentina": "ARS",
+            "chile": "CLP", "colombia": "COP", "peru": "PEN",
+            "uruguay": "UYU", "paraguay": "PYG", "bolivia": "BOB",
+            "costa rica": "CRC", "panama": "PAB", "jamaica": "JMD",
+            "dominicanrepublic": "DOP", "trinidadandtobago": "TTD",
+            "bahamas": "BSD", "barbados": "BBD", "ecuador": "USD",
+            "el salvador": "USD",
+        }
+        currency = country_currencies.get(country_key)
+        if not country or not currency:
             await message.reply_text(
-                "❌ Please enter your country and 3-letter currency code.\nExample: Nigeria, NGN"
+                "❌ I couldn't identify that country. Please enter the full country name.\n"
+                "Example: Nigeria"
             )
             return
-        country, currency = parts[0], parts[1].upper()
         try:
             fx_rate = await asyncio.to_thread(get_usd_fx_rate, currency)
             usd_amount = Decimal(str(ctx.user_data.get("sell_amount", "0")))
