@@ -1533,35 +1533,12 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not pending or pending.get("kind") != "BUY_STARS":
             await safe_answer(query, "Please select a Buy Stars package first.", show_alert=True)
             return
-
-        oid = create_order(uid, pending["kind"], pending["details"], pending["amount"])
-        with connect() as db:
-            db.execute(
-                "UPDATE orders SET reference=? WHERE id=? AND user_id=?",
-                ("PAYMENT:BANK_TRANSFER_PENDING", oid, uid)
-            )
-
-        ctx.user_data.pop("pending_purchase", None)
-        ctx.user_data["bank_payment_order_id"] = oid
-        ctx.user_data["mode"] = "bank_payment_reference"
-
+        ctx.user_data["mode"] = "buy_bank_country"
         await safe_edit(
             query,
-            "🏦 BANK TRANSFER PAYMENT\n"
-            "━━━━━━━━━━━━━━━━━━\n\n"
-            f"Order: #{oid}\n"
-            f"Item: {pending['details']}\n"
-            f"Amount to pay: ${Decimal(pending['amount']):.2f} USD\n\n"
-            "🏦 BANK DETAILS\n"
-            "Account name: Openhub\n"
-            "Bank: Kuda\n"
-            "Account number: 3003661489\n\n"
-            "After making the transfer, send your bank transaction reference in this chat. "
-            "The admin will verify the payment manually. Your order will remain pending until it is verified.",
-            InlineKeyboardMarkup([
-                [InlineKeyboardButton("📋 Copy Account Number", copy_text=CopyTextButton(text="3003661489"))],
-                [InlineKeyboardButton("❌ Cancel", callback_data="back")]
-            ])
+            "🏦 BANK TRANSFER\\n━━━━━━━━━━━━━━━━━━\\n\\n"
+            "Enter your country name so I can calculate the payment amount "
+            "in your local currency using the latest available exchange rate."
         )
         return
 
@@ -3191,6 +3168,65 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # --------------------------------------
     # PAYMENT REFERENCE
     # --------------------------------------
+
+    if mode == "buy_bank_country":
+        country = text.strip()
+        if not country:
+            await message.reply_text("Please enter your full country name, for example Nigeria or South Korea.")
+            return
+        try:
+            currency = await asyncio.to_thread(get_country_currency, country)
+            fx_rate = await asyncio.to_thread(get_usd_fx_rate, currency)
+            pending = ctx.user_data.get("pending_purchase")
+            if not pending or pending.get("kind") != "BUY_STARS":
+                ctx.user_data.pop("mode", None)
+                await message.reply_text("Your purchase session expired. Please choose a Stars package again.")
+                return
+            usd_amount = Decimal(str(pending["amount"]))
+            if fx_rate <= 0 or usd_amount <= 0:
+                raise ValueError("Invalid amount or exchange rate")
+            decimals = 0 if currency in {"JPY", "KRW", "VND", "CLP", "PYG", "UGX", "RWF", "XAF", "XOF"} else 2
+            local_amount = (usd_amount * fx_rate).quantize(Decimal("1") if decimals == 0 else Decimal("0.01"))
+        except Exception:
+            logging.exception("Could not calculate Buy Stars bank transfer quote for country %s", country)
+            await message.reply_text(
+                "❌ I couldn't identify that country or retrieve its live exchange rate. "
+                "Please enter the full country name and try again."
+            )
+            return
+
+        order_details = f"{pending['details']} | Bank transfer: {local_amount:,.{decimals}f} {currency} | Country: {country}"
+        oid = create_order(uid, pending["kind"], order_details, pending["amount"])
+        with connect() as db:
+            db.execute(
+                "UPDATE orders SET reference=? WHERE id=? AND user_id=?",
+                (f"PAYMENT:BANK_TRANSFER_PENDING:{currency}:{local_amount}:{fx_rate}", oid, uid)
+            )
+        ctx.user_data.pop("pending_purchase", None)
+        ctx.user_data.pop("mode", None)
+        ctx.user_data["bank_payment_order_id"] = oid
+        ctx.user_data["mode"] = "bank_payment_reference"
+        await message.reply_text(
+            "🏦 BANK TRANSFER PAYMENT\\n"
+            "━━━━━━━━━━━━━━━━━━\\n\\n"
+            f"Order: #{oid}\\n"
+            f"Item: {pending['details']}\\n"
+            f"Amount to pay: {local_amount:,.{decimals}f} {currency}\\n"
+            f"USD price: ${usd_amount:.2f}\\n"
+            f"Live indicative rate: 1 USD = {fx_rate} {currency}\\n\\n"
+            "🏦 BANK DETAILS\\n"
+            "Account name: Openhub\\n"
+            "Bank: Kuda\\n"
+            "Account number: 3003661489\\n\\n"
+            "Please transfer the exact local-currency amount shown above. "
+            "Then send your bank transaction reference in this chat. "
+            "The admin will verify the payment manually; your order remains pending until approved.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("📋 Copy Account Number", copy_text=CopyTextButton(text="3003661489"))],
+                [InlineKeyboardButton("❌ Cancel", callback_data="back")]
+            ])
+        )
+        return
 
     if mode == "wallet_reference":
         oid = ctx.user_data.get("wallet_payment_order_id")
