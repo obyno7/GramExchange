@@ -3,6 +3,9 @@ import sqlite3
 import shutil
 import logging
 import secrets
+import json
+import re
+import urllib.request
 from datetime import datetime, date, timezone, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -523,6 +526,22 @@ def get_user(uid):
             "SELECT * FROM users WHERE id=?",
             (uid,)
         ).fetchone()
+
+
+def get_usd_fx_rate(currency):
+    """Fetch a current USD exchange rate for the requested ISO currency code."""
+    currency = str(currency).upper().strip()
+    if currency == "USD":
+        return Decimal("1")
+    request = urllib.request.Request(
+        "https://open.er-api.com/v6/latest/USD",
+        headers={"User-Agent": "TON-GRAM-Exchange/1.0"}
+    )
+    with urllib.request.urlopen(request, timeout=6) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if payload.get("result") != "success" or currency not in payload.get("rates", {}):
+        raise ValueError("Exchange rate unavailable for " + currency)
+    return Decimal(str(payload["rates"][currency]))
 
 
 def create_order(uid, kind, details, amount="0"):
@@ -1636,6 +1655,22 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "💵 USDT PAYOUT — TON NETWORK\n\n"
             "Send your TON network wallet address where you want to receive USDT.\n"
             "Only provide your public wallet address. Never send a seed phrase or private key."
+        )
+        return
+
+    if data == "sellpay:bank":
+        quantity = ctx.user_data.get("sell_quantity")
+        amount = ctx.user_data.get("sell_amount")
+        if not quantity or not amount or ctx.user_data.get("mode") != "sell_payout_method":
+            await safe_answer(query, "Please start your Sell Stars order again.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "sell_bank_country"
+        await safe_edit(
+            query,
+            "🏦 LOCAL BANK TRANSFER\n\n"
+            "Enter your country and 3-letter currency code, separated by a comma.\n"
+            "Example: Nigeria, NGN\n\n"
+            "Your USD payout will be converted using the latest available exchange rate."
         )
         return
 
@@ -2776,6 +2811,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
         keyboard = InlineKeyboardMarkup([
             [InlineKeyboardButton("💵 USDT (TON Network)", callback_data="sellpay:usdt")],
+            [InlineKeyboardButton("🏦 Bank Transfer (Local Currency)", callback_data="sellpay:bank")],
             [InlineKeyboardButton("❌ Cancel", callback_data="back")]
         ])
 
@@ -2785,6 +2821,127 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"Estimated payout: ${amount.quantize(Decimal('0.01'))}\n\n"
             "Select how you want to receive your payment.",
             reply_markup=keyboard
+        )
+        return
+
+    # --------------------------------------
+    # SELL STARS BANK TRANSFER DETAILS
+    # --------------------------------------
+
+    if mode == "sell_bank_country":
+        parts = [part.strip() for part in text.split(",", 1)]
+        if len(parts) != 2 or not parts[0] or not re.fullmatch(r"[A-Za-z]{3}", parts[1]):
+            await message.reply_text(
+                "❌ Please enter your country and 3-letter currency code.\nExample: Nigeria, NGN"
+            )
+            return
+        country, currency = parts[0], parts[1].upper()
+        try:
+            fx_rate = get_usd_fx_rate(currency)
+            usd_amount = Decimal(str(ctx.user_data.get("sell_amount", "0")))
+            local_amount = (usd_amount * fx_rate).quantize(Decimal("0.01"))
+            if fx_rate <= 0 or usd_amount <= 0:
+                raise ValueError("Invalid payout amount")
+        except Exception:
+            logging.exception("Could not obtain bank payout FX quote for currency %s", currency)
+            await message.reply_text(
+                "⚠️ I couldn't retrieve a current exchange rate for that currency. "
+                "Please check the currency code and try again, or choose USDT payout."
+            )
+            return
+        ctx.user_data["sell_bank_country"] = country
+        ctx.user_data["sell_bank_currency"] = currency
+        ctx.user_data["sell_bank_fx_rate"] = str(fx_rate)
+        ctx.user_data["sell_bank_local_amount"] = str(local_amount)
+        ctx.user_data["mode"] = "sell_bank_details"
+        await message.reply_text(
+            "🏦 ENTER YOUR BANK ACCOUNT DETAILS\n\n"
+            f"Country: {country}\n"
+            f"Currency: {currency}\n"
+            f"Estimated payout: {local_amount:,.2f} {currency}\n"
+            f"USD reference: ${usd_amount:.2f}\n"
+            f"Indicative rate: 1 USD = {fx_rate} {currency}\n\n"
+            "Send all details in one message using this format:\n"
+            "Account holder name: ...\n"
+            "Bank name: ...\n"
+            "Account number: ...\n"
+            "Phone number (optional): ...\n\n"
+            "Only send the bank details needed to receive your payout."
+        )
+        return
+
+    if mode == "sell_bank_details":
+        fields = {}
+        for line in text.splitlines():
+            if ":" in line:
+                key, value = line.split(":", 1)
+                fields[key.strip().lower()] = value.strip()
+        holder = fields.get("account holder name") or fields.get("account name")
+        bank = fields.get("bank name") or fields.get("bank")
+        account_number = fields.get("account number") or fields.get("account no")
+        phone = fields.get("phone number (optional)") or fields.get("phone number") or ""
+        if not holder or not bank or not account_number or len(account_number) < 4:
+            await message.reply_text(
+                "❌ Some required details are missing. Please send:\n"
+                "Account holder name: ...\nBank name: ...\nAccount number: ...\n"
+                "Phone number (optional): ..."
+            )
+            return
+        quantity = ctx.user_data.get("sell_quantity")
+        amount = ctx.user_data.get("sell_amount")
+        country = ctx.user_data.get("sell_bank_country")
+        currency = ctx.user_data.get("sell_bank_currency")
+        fx_rate = ctx.user_data.get("sell_bank_fx_rate")
+        local_amount = ctx.user_data.get("sell_bank_local_amount")
+        if not all((quantity, amount, country, currency, fx_rate, local_amount)):
+            ctx.user_data.clear()
+            await message.reply_text("Your payout session expired. Please start your Sell Stars order again.")
+            return
+
+        details = (
+            f"{quantity} Telegram Stars\n"
+            "Payout method: Local bank transfer\n"
+            f"Country: {country}\nCurrency: {currency}\n"
+            f"Estimated local payout: {local_amount} {currency}\n"
+            f"USD payout: ${amount}\nFX rate: 1 USD = {fx_rate} {currency}\n"
+            f"Account holder: {holder}\nBank: {bank}\n"
+            f"Account number: {account_number}\nPhone: {phone or 'Not provided'}"
+        )
+        stars_amount = int(quantity)
+        oid = create_order(uid, "SELL_STARS", details, amount)
+        with connect() as db:
+            db.execute(
+                "UPDATE orders SET reference=? WHERE id=?",
+                (f"PAYMENT:SELL_STARS:{stars_amount}", oid)
+            )
+        ctx.user_data.clear()
+
+        await message.reply_text(
+            "✅ BANK DETAILS SUBMITTED SUCCESSFULLY\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            f"📦 Order: #{oid}\n"
+            f"🌍 Country: {country}\n"
+            f"💱 Estimated payout: {Decimal(local_amount):,.2f} {currency}\n"
+            f"💵 USD reference: ${Decimal(amount):.2f}\n"
+            "⏳ Status: AWAITING STARS PAYMENT\n\n"
+            "Your bank details have been received for this payout request. "
+            "The local-currency amount is indicative and may change with the exchange rate "
+            "or transfer fees. Complete the Telegram Stars payment below; after Telegram "
+            "verifies it, the request will be sent to our admin team for review."
+        )
+        await ctx.bot.send_invoice(
+            chat_id=uid,
+            title="Sell Telegram Stars",
+            description=f"Deposit {stars_amount} Telegram Stars for bank payout order #{oid}",
+            payload=f"tgstars:{oid}:{stars_amount}",
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label=f"{stars_amount} Telegram Stars", amount=stars_amount)],
+            need_name=False,
+            need_phone_number=False,
+            need_email=False,
+            need_shipping_address=False,
+            is_flexible=False
         )
         return
 
