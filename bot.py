@@ -711,7 +711,7 @@ async def notify_admin(ctx, oid):
     keyboard = InlineKeyboardMarkup([
         [
             InlineKeyboardButton(
-                "👀 Review escrow request" if o["kind"] == "ESCROW" else ("💵 Confirm Stars & Release USDT" if o["kind"] == "SELL_STARS" else "✅ Approve"),
+                "👀 Review escrow request" if o["kind"] == "ESCROW" else ("🏦 Review bank payout" if o["kind"] == "SELL_STARS" and "Payout method: Local bank transfer" in (o["details"] or "") else ("💵 Confirm Stars & Release USDT" if o["kind"] == "SELL_STARS" else "✅ Approve")),
                 callback_data=f"view:{oid}" if o["kind"] == "ESCROW" else f"approve:{oid}"
             ),
             InlineKeyboardButton("❌ Reject", callback_data=f"reject:{oid}")
@@ -2535,7 +2535,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         buttons = [
             [
                 InlineKeyboardButton(
-                    "💵 Confirm Stars & Release USDT" if order["kind"] == "SELL_STARS" else "✅ Approve",
+                    "🏦 Review bank payout" if order["kind"] == "SELL_STARS" and "Payout method: Local bank transfer" in (order["details"] or "") else ("💵 Confirm Stars & Release USDT" if order["kind"] == "SELL_STARS" else "✅ Approve"),
                     callback_data=f"approve:{oid}"
                 ),
                 InlineKeyboardButton(
@@ -2617,7 +2617,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 chat_id=order["user_id"],
                 text=(
                     f"✅ ORDER #{oid} APPROVED\n\n"
-                    + (f"Your Telegram Stars have been received. The admin will now send ${Decimal(order['amount']):.2f} USDT to your TON wallet. You will receive another confirmation after the transfer." if order["kind"] == "SELL_STARS" else "Your order has been approved by the admin.")
+                    + ("Your Telegram Stars have been received. The admin will now process your payout to the bank account you provided. You will receive another notification when the transfer is completed." if order["kind"] == "SELL_STARS" and "Payout method: Local bank transfer" in (order["details"] or "") else (f"Your Telegram Stars have been received. The admin will now send ${Decimal(order['amount']):.2f} USDT to your TON wallet. You will receive another confirmation after the transfer." if order["kind"] == "SELL_STARS" else "Your order has been approved by the admin."))
                 )
             )
         except Exception:
@@ -2625,7 +2625,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
         await safe_edit(
             query,
-            f"✅ Order #{oid} approved. " + ("Stars receipt confirmed. Send the USDT manually to the seller, then mark the payout complete." if order["kind"] == "SELL_STARS" else "")
+            f"✅ Order #{oid} approved. " + ("Stars receipt confirmed. Send the payout manually to the seller's bank account, then update the order status." if order["kind"] == "SELL_STARS" and "Payout method: Local bank transfer" in (order["details"] or "") else ("Stars receipt confirmed. Send the USDT manually to the seller, then mark the payout complete." if order["kind"] == "SELL_STARS" else ""))
         )
         return
 
