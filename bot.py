@@ -1536,7 +1536,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data["mode"] = "buy_bank_country"
         await safe_edit(
             query,
-            "🏦 BANK TRANSFER\\n━━━━━━━━━━━━━━━━━━\\n\\n"
+            "🏦 BANK TRANSFER\n━━━━━━━━━━━━━━━━━━\n\n"
             "Enter your country name so I can calculate the payment amount "
             "in your local currency using the latest available exchange rate."
         )
@@ -3207,17 +3207,17 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data["bank_payment_order_id"] = oid
         ctx.user_data["mode"] = "bank_payment_reference"
         await message.reply_text(
-            "🏦 BANK TRANSFER PAYMENT\\n"
-            "━━━━━━━━━━━━━━━━━━\\n\\n"
-            f"Order: #{oid}\\n"
-            f"Item: {pending['details']}\\n"
-            f"Amount to pay: {local_amount:,.{decimals}f} {currency}\\n"
-            f"USD price: ${usd_amount:.2f}\\n"
-            f"Live indicative rate: 1 USD = {fx_rate} {currency}\\n\\n"
-            "🏦 BANK DETAILS\\n"
-            "Account name: Openhub\\n"
-            "Bank: Kuda\\n"
-            "Account number: 3003661489\\n\\n"
+            "🏦 BANK TRANSFER PAYMENT\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            f"Order: #{oid}\n"
+            f"Item: {pending['details']}\n"
+            f"Amount to pay: {local_amount:,.{decimals}f} {currency}\n"
+            f"USD price: ${usd_amount:.2f}\n"
+            f"Live indicative rate: 1 USD = {fx_rate} {currency}\n\n"
+            "🏦 BANK DETAILS\n"
+            "Account name: Openhub\n"
+            "Bank: Kuda\n"
+            "Account number: 3003661489\n\n"
             "Please transfer the exact local-currency amount shown above. "
             "Then send your bank transaction reference in this chat. "
             "The admin will verify the payment manually; your order remains pending until approved.",
