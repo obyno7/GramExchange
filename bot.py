@@ -100,6 +100,7 @@ def payment_method_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("⭐ Pay with Telegram Stars", callback_data="paymethod:stars")],
         [InlineKeyboardButton("💎 TON/GRAM Wallet", callback_data="buy_ton_wallet")],
+        [InlineKeyboardButton("🏦 Bank Transfer", callback_data="buy_bank_transfer")],
         [InlineKeyboardButton("❌ Cancel", callback_data="back")]
     ])
 
@@ -1522,6 +1523,43 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     "📋 Copy Wallet Address",
                     copy_text=CopyTextButton(text=wallet_address)
                 )],
+                [InlineKeyboardButton("❌ Cancel", callback_data="back")]
+            ])
+        )
+        return
+
+    if data == "buy_bank_transfer":
+        pending = ctx.user_data.get("pending_purchase")
+        if not pending or pending.get("kind") != "BUY_STARS":
+            await safe_answer(query, "Please select a Buy Stars package first.", show_alert=True)
+            return
+
+        oid = create_order(uid, pending["kind"], pending["details"], pending["amount"])
+        with connect() as db:
+            db.execute(
+                "UPDATE orders SET reference=? WHERE id=? AND user_id=?",
+                ("PAYMENT:BANK_TRANSFER_PENDING", oid, uid)
+            )
+
+        ctx.user_data.pop("pending_purchase", None)
+        ctx.user_data["bank_payment_order_id"] = oid
+        ctx.user_data["mode"] = "bank_payment_reference"
+
+        await safe_edit(
+            query,
+            "🏦 BANK TRANSFER PAYMENT\\n"
+            "━━━━━━━━━━━━━━━━━━\\n\\n"
+            f"Order: #{oid}\\n"
+            f"Item: {pending['details']}\\n"
+            f"Amount to pay: ${Decimal(pending['amount']):.2f} USD\\n\\n"
+            "🏦 BANK DETAILS\\n"
+            "Account name: Openhub\\n"
+            "Bank: Kuda\\n"
+            "Account number: 3003661489\\n\\n"
+            "After making the transfer, send your bank transaction reference in this chat. "
+            "The admin will verify the payment manually. Your order will remain pending until it is verified.",
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("📋 Copy Account Number", copy_text=CopyTextButton(text="3003661489"))],
                 [InlineKeyboardButton("❌ Cancel", callback_data="back")]
             ])
         )
@@ -3181,6 +3219,41 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"✅ TON TRANSACTION REFERENCE RECEIVED\n\nOrder: #{oid}\n"
             "Your transaction hash has been sent to the admin for manual verification. "
             "Your order is NOT paid or approved until the admin verifies the transfer."
+        )
+        await notify_admin(ctx, oid)
+        return
+
+    if mode == "bank_payment_reference":
+        oid = ctx.user_data.get("bank_payment_order_id")
+        if not oid:
+            ctx.user_data.pop("mode", None)
+            await message.reply_text("Your bank transfer session expired. Open Buy Stars and start again.")
+            return
+
+        order = get_order(oid)
+        if not order or order["user_id"] != uid or str(order["status"]).upper() != "PENDING":
+            ctx.user_data.pop("mode", None)
+            ctx.user_data.pop("bank_payment_order_id", None)
+            await message.reply_text("This bank transfer order is no longer available. Please contact support.")
+            return
+
+        bank_reference = text.strip()
+        if not (4 <= len(bank_reference) <= 160):
+            await message.reply_text("Please send a valid bank transaction reference (4–160 characters).")
+            return
+
+        with connect() as db:
+            db.execute(
+                "UPDATE orders SET reference=? WHERE id=? AND user_id=? AND status='PENDING'",
+                ("BANK_TX:" + bank_reference, oid, uid)
+            )
+
+        ctx.user_data.pop("mode", None)
+        ctx.user_data.pop("bank_payment_order_id", None)
+        await message.reply_text(
+            f"✅ BANK TRANSFER REFERENCE RECEIVED\\n\\nOrder: #{oid}\\n"
+            "Your reference has been sent to the admin for manual verification. "
+            "Your order is NOT paid or approved until the admin confirms the transfer."
         )
         await notify_admin(ctx, oid)
         return
