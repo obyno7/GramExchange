@@ -7,6 +7,7 @@ import secrets
 import json
 import re
 import urllib.request
+import urllib.parse
 from datetime import datetime, date, timezone, timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -527,6 +528,24 @@ def get_user(uid):
             "SELECT * FROM users WHERE id=?",
             (uid,)
         ).fetchone()
+
+
+def get_country_currency(country):
+    """Resolve a country's ISO currency code when it is not in the local aliases."""
+    query = urllib.parse.quote(str(country).strip(), safe="")
+    request = urllib.request.Request(
+        f"https://restcountries.com/v3.1/name/{query}?fields=name,currencies",
+        headers={"User-Agent": "TON-GRAM-Exchange/1.0"}
+    )
+    with urllib.request.urlopen(request, timeout=6) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    if isinstance(payload, dict):
+        payload = [payload]
+    for item in payload:
+        currencies = item.get("currencies") or {}
+        if currencies:
+            return next(iter(currencies.keys())).upper()
+    raise ValueError("No currency found for country: " + str(country))
 
 
 def get_usd_fx_rate(currency):
@@ -2874,12 +2893,21 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "elsalvador": "USD",
         }
         currency = country_currencies.get(country_key)
-        if not country or not currency:
+        if not country:
             await message.reply_text(
-                "❌ I couldn't identify that country. Please enter the full country name.\n"
-                "Example: Nigeria"
+                "❌ Please enter your country name, for example: Nigeria."
             )
             return
+        if not currency:
+            try:
+                currency = await asyncio.to_thread(get_country_currency, country)
+            except Exception:
+                logging.exception("Could not identify currency for country %s", country)
+                await message.reply_text(
+                    "❌ I couldn't identify that country. Please enter its full official name "
+                    "or contact support if your country is not listed."
+                )
+                return
         try:
             fx_rate = await asyncio.to_thread(get_usd_fx_rate, currency)
             usd_amount = Decimal(str(ctx.user_data.get("sell_amount", "0")))
