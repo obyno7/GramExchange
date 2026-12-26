@@ -535,6 +535,7 @@ def get_country_currency(country):
     """Resolve common country names locally, then fall back to Rest Countries."""
     name = str(country).strip().upper()
     known_currencies = {
+        "NIGERIA": "NGN",
         "INDIA": "INR",
         "IRAN": "IRR",
         "LUXEMBOURG": "EUR",
@@ -592,6 +593,20 @@ def get_usd_fx_rate(currency):
             return Decimal(str(rate))
     except Exception:
         logging.exception("Fallback FX provider failed for %s", currency)
+
+    # Third fallback: community-maintained daily currency data, including NGN.
+    try:
+        request = urllib.request.Request(
+            "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json",
+            headers=headers
+        )
+        with urllib.request.urlopen(request, timeout=10) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+        rate = ((payload.get("usd") or {}).get(currency.lower()))
+        if rate is not None:
+            return Decimal(str(rate))
+    except Exception:
+        logging.exception("Community FX provider failed for %s", currency)
 
     raise ValueError("Exchange rate unavailable for " + currency)
 
