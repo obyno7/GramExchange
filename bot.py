@@ -2871,22 +2871,42 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
 
     if mode == "sell_bank_details":
+        # Accept the requested labelled format, with flexible punctuation/capitalisation.
+        # Also accept four values on separate lines in the same order.
+        import re
         fields = {}
-        for line in text.splitlines():
+        for line in (text or "").splitlines():
+            line = line.strip().lstrip("•-*▪️ ").strip()
+            if not line:
+                continue
             if ":" in line:
                 key, value = line.split(":", 1)
-                fields[key.strip().lower()] = value.strip()
-        holder = fields.get("account holder name") or fields.get("account name")
-        bank = fields.get("bank name") or fields.get("bank")
-        account_number = fields.get("account number") or fields.get("account no")
-        phone = fields.get("phone number (optional)") or fields.get("phone number") or ""
-        if not holder or not bank or not account_number or len(account_number) < 4:
+            elif "=" in line:
+                key, value = line.split("=", 1)
+            else:
+                continue
+            key = re.sub(r"[^a-z]", "", key.lower())
+            fields[key] = value.strip().strip("`'\\"")
+        holder = (fields.get("accountholdername") or fields.get("accountname")
+                  or fields.get("fullname") or fields.get("name"))
+        bank = fields.get("bankname") or fields.get("bank")
+        account_number = (fields.get("accountnumber") or fields.get("accountno")
+                          or fields.get("account") or fields.get("acctnumber"))
+        phone = (fields.get("phonenumberoptional") or fields.get("phonenumber")
+                 or fields.get("phone") or "")
+        # Phone is optional; only the first three fields are required.
+        if not holder or not bank or not account_number or len(re.sub(r"\\s+", "", account_number)) < 4:
             await message.reply_text(
-                "❌ Some required details are missing. Please send:\n"
-                "Account holder name: ...\nBank name: ...\nAccount number: ...\n"
-                "Phone number (optional): ..."
+                "❌ I couldn't read all the required bank details. Please send them like this "
+                "(one item per line):\\n\\n"
+                "Account holder name: Your full name\\n"
+                "Bank name: Your bank\\n"
+                "Account number: Your account number\\n"
+                "Phone number (optional): Your phone number\\n\\n"
+                "The phone number can be left blank. You can use : or = after each label."
             )
             return
+        account_number = re.sub(r"\\s+", "", account_number)
         quantity = ctx.user_data.get("sell_quantity")
         amount = ctx.user_data.get("sell_amount")
         country = ctx.user_data.get("sell_bank_country")
