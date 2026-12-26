@@ -1547,15 +1547,15 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
         await safe_edit(
             query,
-            "🏦 BANK TRANSFER PAYMENT\\n"
-            "━━━━━━━━━━━━━━━━━━\\n\\n"
-            f"Order: #{oid}\\n"
-            f"Item: {pending['details']}\\n"
-            f"Amount to pay: ${Decimal(pending['amount']):.2f} USD\\n\\n"
-            "🏦 BANK DETAILS\\n"
-            "Account name: Openhub\\n"
-            "Bank: Kuda\\n"
-            "Account number: 3003661489\\n\\n"
+            "🏦 BANK TRANSFER PAYMENT\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            f"Order: #{oid}\n"
+            f"Item: {pending['details']}\n"
+            f"Amount to pay: ${Decimal(pending['amount']):.2f} USD\n\n"
+            "🏦 BANK DETAILS\n"
+            "Account name: Openhub\n"
+            "Bank: Kuda\n"
+            "Account number: 3003661489\n\n"
             "After making the transfer, send your bank transaction reference in this chat. "
             "The admin will verify the payment manually. Your order will remain pending until it is verified.",
             InlineKeyboardMarkup([
@@ -3251,7 +3251,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.pop("mode", None)
         ctx.user_data.pop("bank_payment_order_id", None)
         await message.reply_text(
-            f"✅ BANK TRANSFER REFERENCE RECEIVED\\n\\nOrder: #{oid}\\n"
+            f"✅ BANK TRANSFER REFERENCE RECEIVED\n\nOrder: #{oid}\n"
             "Your reference has been sent to the admin for manual verification. "
             "Your order is NOT paid or approved until the admin confirms the transfer."
         )
