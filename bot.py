@@ -1615,12 +1615,20 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         points = int(row["points"]) if row else 0
         played = int(row["games_played"]) if row else 0
         cash_balance = Decimal(cash["balance"]) if cash else Decimal("0.00")
-        await safe_edit(query, "🎮 TON/GRAM GAME CENTRE\\n━━━━━━━━━━━━━━━━━━\\n"
-            f"⭐ Game points: {points}\\n🎯 Games played: {played}\\n"
-            f"💵 Withdrawable rewards: ${cash_balance:.2f} USDT\\n\\n"
-            "Play daily challenges to collect points. A correct daily quiz answer earns 5 points and $0.05 USDT. "
-            "Withdrawals are manual, subject to the existing $5 minimum and admin approval.",
-            InlineKeyboardMarkup([
+        await safe_edit(query, "🎮 TON/GRAM GAME CENTRE\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            f"⭐ Game points: {points}\n\n"
+            f"🎯 Games played: {played}\n\n"
+            f"💵 Withdrawable rewards: ${cash_balance:.2f} USDT\n\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            "🎮 Play daily challenges and earn points!\n\n"
+            "🏆 A correct daily quiz answer earns:\n\n"
+            "⭐ 5 Game Points\n\n"
+            "💵 $0.05 USDT\n\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            "💰 Withdrawals are processed manually.\n\n"
+            "⚠️ Minimum withdrawal: $5 USDT.\n\n"
+            "✅ All withdrawals are subject to admin approval.",\n            InlineKeyboardMarkup([
                 [InlineKeyboardButton("🎯 Lucky Number",callback_data="game_number")],
                 [InlineKeyboardButton("🧠 Daily Quiz",callback_data="game_quiz")],
                 [InlineKeyboardButton("🎡 Spin for Points",callback_data="game_spin")],
