@@ -802,7 +802,16 @@ def get_country_currency(country):
     "PALESTINE": "ILS",
     "TURKEY": "TRY",
     "UNITED STATES": "USD",
-    "UNITED KINGDOM": "GBP"
+    "UNITED KINGDOM": "GBP",
+    "BRUNEI": "BND",
+    "KOSOVO": "EUR",
+    "LAOS": "LAK",
+    "MICRONESIA": "USD",
+    "MOLDOVA": "MDL",
+    "SYRIA": "SYP",
+    "TANZANIA": "TZS",
+    "VENEZUELA": "VES",
+    "VIETNAM": "VND"
 }
     currency = country_currencies.get(name)
     if not currency:
