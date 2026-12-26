@@ -3163,34 +3163,27 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if mode == "game_number_guess":
         try:
-            guess=int(text)
-            if guess<1 or guess>5: raise ValueError
+            guess = int(text)
+            if guess < 1 or guess > 5:
+                raise ValueError
         except ValueError:
+            await message.reply_text("Enter a whole number from 1 to 5.")
+            return
+        target = ctx.user_data.pop("game_number_target", None)
+        ctx.user_data.pop("mode", None)
+        won = target is not None and guess == target
+        with connect() as db:
+            db.execute(
+                "INSERT OR IGNORE INTO game_profiles(user_id,points,games_played,updated) VALUES(?,0,0,?)",
+                (uid, datetime.utcnow().isoformat())
+            )
+            db.execute(
+                "UPDATE game_profiles SET points=points+?,games_played=games_played+1,updated=? WHERE user_id=?",
+                (10 if won else 0, datetime.utcnow().isoformat(), uid)
+            )
         await message.reply_text(
-            "🏦 BANK TRANSFER PAYMENT\n"
-            "━━━━━━━━━━━━━━━━━━\n\n"
-            "📦 ORDER INFORMATION\n"
-            f"Order: #{oid}\n"
-            f"Item: {pending['details']}\n\n"
-            "💳 PAYMENT SUMMARY\n"
-            f"Amount to pay: {local_amount:,.{decimals}f} {currency}\n"
-            f"USD price: ${usd_amount:.2f}\n"
-            f"Live indicative rate: 1 USD = {fx_rate} {currency}\n\n"
-            "🏦 BANK DETAILS\n"
-            "Account name: Openhub\n"
-            "Bank: Kuda\n"
-            "Account number: 3003661489\n\n"
-            "⚠️ IMPORTANT\n"
-            "Please transfer the exact local-currency amount shown above. "
-            "Kuda is a Nigerian NGN account. If your selected currency is not NGN, "
-            "use a service that converts your payment to NGN before it reaches this account.\n\n"
-            "📩 NEXT STEP\n"
-            "Send your bank transaction reference in this chat after transferring. "
-            "The admin will verify the payment manually; your order remains pending until approved.",
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("📋 Copy Account Number", copy_text=CopyTextButton(text="3003661489"))],
-                [InlineKeyboardButton("❌ Cancel", callback_data="back")]
-            ])
+            "🎉 Correct! You earned 10 points." if won else f"Not this time. The number was {target}. No points awarded.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre", callback_data="games_home")]])
         )
         return
 
