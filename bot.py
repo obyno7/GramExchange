@@ -79,8 +79,9 @@ DEFAULT_JOIN_VERIFICATION = (
     "🛡️ AUTOMATIC JOIN APPROVAL\n\n"
     "Welcome to TON/GRAM Exchange! 🎉\n\n"
     "Your join request is pending.\n\n"
-    "👇 Tap the START TON/GRAM BOT button below, join Channel 1, then tap Verify Membership.\n\n"
-    "✅ Your join request will be approved automatically after verification."
+    "👇 Tap START TON/GRAM BOT, join Channel 1, then tap Verify Membership.\n\n"
+    "📢 You can also join our TON/GRAM community using the Channel 2 button below.\n\n"
+    "✅ Your join request will be approved automatically after Channel 1 membership is verified."
 )
 
 SUPPORT = os.getenv("SUPPORT_USERNAME", "@Cus_tomerservice")
@@ -383,6 +384,23 @@ def init_db():
             )
             conn.execute(
                 "INSERT INTO sell_settings(setting, value) VALUES('join_verification_current_button_v8', '1')"
+            )
+        # Add the second community invite to the built-in verification message once.
+        # Only replace the known previous default; preserve admin-customized messages.
+        if not conn.execute(
+            "SELECT 1 FROM sell_settings WHERE setting='join_verification_second_invite_v9'"
+        ).fetchone():
+            conn.execute(
+                "UPDATE sell_settings SET value=? WHERE setting='join_request_verification_message' AND value=?",
+                (DEFAULT_JOIN_VERIFICATION,
+                 "🛡️ AUTOMATIC JOIN APPROVAL\n\n"
+                 "Welcome to TON/GRAM Exchange! 🎉\n\n"
+                 "Your join request is pending.\n\n"
+                 "👇 Tap the START TON/GRAM BOT button below, join Channel 1, then tap Verify Membership.\n\n"
+                 "✅ Your join request will be approved automatically after verification.")
+            )
+            conn.execute(
+                "INSERT INTO sell_settings(setting, value) VALUES('join_verification_second_invite_v9', '1')"
             )
         # Update the previous built-in default to the latest approved message,
         # while preserving any message an admin has already customized.
@@ -3565,7 +3583,8 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
         buttons = [
             [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
-                    [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
+            [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
+            [InlineKeyboardButton("📢 JOIN CHANNEL 2", url="https://t.me/+f2hvfkO2bAYwYWRk")],
             [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
         ]
         await ctx.bot.send_message(
