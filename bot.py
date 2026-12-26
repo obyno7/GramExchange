@@ -1628,7 +1628,8 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "━━━━━━━━━━━━━━━━━━\n\n"
             "💰 Withdrawals are processed manually.\n\n"
             "⚠️ Minimum withdrawal: $5 USDT.\n\n"
-            "✅ All withdrawals are subject to admin approval.",\n            InlineKeyboardMarkup([
+            "✅ All withdrawals are subject to admin approval.",
+            InlineKeyboardMarkup([
                 [InlineKeyboardButton("🎯 Lucky Number",callback_data="game_number")],
                 [InlineKeyboardButton("🧠 Daily Quiz",callback_data="game_quiz")],
                 [InlineKeyboardButton("🎡 Spin for Points",callback_data="game_spin")],
