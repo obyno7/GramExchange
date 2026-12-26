@@ -83,7 +83,7 @@ DEFAULT_JOIN_VERIFICATION = (
     "✅ Your join request will be approved automatically after verification."
 )
 
-SUPPORT = os.getenv("SUPPORT_USERNAME", "@TonGramExchange")
+SUPPORT = os.getenv("SUPPORT_USERNAME", "@Cus_tomerservice")
 VOUCH_CHANNEL = os.getenv("VOUCH_CHANNEL", "@TonGramVouches")
 
 STARS_PER_USD = Decimal("55")
@@ -1500,6 +1500,25 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         pending = ctx.user_data.get("pending_purchase")
         if not pending or pending.get("kind") != "BUY_STARS":
             await safe_answer(query, "Please select a Buy Stars package first.", show_alert=True)
+            return
+
+        # The only bank account currently available is a Nigerian NGN account.
+        # Do not show foreign-currency quotes that cannot be paid directly.
+        if country.strip().upper() != "NIGERIA":
+            username = SUPPORT.lstrip("@")
+            await safe_answer(query, f"{country} bank transfer is coming soon.")
+            await query.message.reply_text(
+                f"🌍 BANK TRANSFER FOR {country} — COMING SOON\n"
+                "━━━━━━━━━━━━━━━━━━\n\n"
+                "Bank transfer is currently available for Nigeria only. "
+                "We are working to add your country.\n\n"
+                "🆘 NEED HELP?\n"
+                f"Message our customer service team: @{username}",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("💬 Message Customer Service", url=f"https://t.me/{username}")],
+                    [InlineKeyboardButton("🌍 Choose Another Country", callback_data="buycountry_page:0")]
+                ])
+            )
             return
 
         await safe_answer(query, f"Selected: {country}")
