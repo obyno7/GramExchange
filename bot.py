@@ -887,6 +887,7 @@ def bank_country_keyboard(page=0):
         nav.append(InlineKeyboardButton("Next ➡️", callback_data=f"buycountry_page:{page+1}"))
     if nav:
         rows.append(nav)
+    rows.append([InlineKeyboardButton("🌍 Other countries — COMING SOON", callback_data="buycountry_comingsoon")])
     rows.append([InlineKeyboardButton("❌ Cancel", callback_data="back")])
     return InlineKeyboardMarkup(rows)
 
@@ -1473,6 +1474,23 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         )
         return
 
+    if data == "buycountry_comingsoon":
+        username = SUPPORT.lstrip("@")
+        await safe_edit(
+            query,
+            "🌍 OTHER COUNTRIES — COMING SOON\\n"
+            "━━━━━━━━━━━━━━━━━━\\n\\n"
+            "Bank transfer service is not available in some countries yet. "
+            "We are working to add more countries.\\n\\n"
+            "🆘 NEED HELP?\\n"
+            f"Message our customer service team: @{username}",
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("💬 Message Customer Service", url=f"https://t.me/{username}")],
+                [InlineKeyboardButton("⬅️ Back to Countries", callback_data="buycountry_page:0")]
+            ])
+        )
+        return
+
     if data.startswith("buycountry:"):
         index = int(data.split(":", 1)[1])
         if index < 0 or index >= len(BANK_TRANSFER_COUNTRIES):
@@ -1483,6 +1501,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not pending or pending.get("kind") != "BUY_STARS":
             await safe_answer(query, "Please select a Buy Stars package first.", show_alert=True)
             return
+
         await safe_answer(query, f"Selected: {country}")
         try:
             currency = await asyncio.to_thread(get_country_currency, country)
@@ -1494,24 +1513,51 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             local_amount = (usd_amount * fx_rate).quantize(Decimal("1") if decimals == 0 else Decimal("0.01"))
         except Exception:
             logging.exception("Could not calculate bank transfer quote for selected country %s", country)
+            username = SUPPORT.lstrip("@")
+            await query.message.reply_text(
+                f"🌍 BANK TRANSFER FOR {country} — COMING SOON\\n"
+                "━━━━━━━━━━━━━━━━━━\\n\\n"
+                "We can't provide a reliable live exchange rate for this country right now. "
+                "Bank transfer service for this country is coming soon.\\n\\n"
+                "🆘 NEED HELP?\\n"
+                f"Message our customer service team: @{username}",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("💬 Message Customer Service", url=f"https://t.me/{username}")],
+                    [InlineKeyboardButton("🌍 Choose Another Country", callback_data="buycountry_page:0")]
+                ])
+            )
+            return
+
+        order_details = f"{pending['details']} | Bank transfer: {local_amount:,.{decimals}f} {currency} | Country: {country}"
+        oid = create_order(uid, pending["kind"], order_details, pending["amount"])
+        with connect() as db:
+            db.execute(
+                "UPDATE orders SET reference=? WHERE id=? AND user_id=?",
+                (f"PAYMENT:BANK_TRANSFER_PENDING:{currency}:{local_amount}:{fx_rate}", oid, uid)
+            )
+        ctx.user_data.pop("pending_purchase", None)
+        ctx.user_data.pop("mode", None)
+        ctx.user_data["bank_payment_order_id"] = oid
+        ctx.user_data["mode"] = "bank_payment_reference"
+
         await query.message.reply_text(
-            "🏦 BANK TRANSFER PAYMENT\n"
-            "━━━━━━━━━━━━━━━━━━\n\n"
-            "📦 ORDER INFORMATION\n"
-            f"Order: #{oid}\n"
-            f"Item: {pending['details']}\n\n"
-            "💳 PAYMENT SUMMARY\n"
-            f"Amount to pay: {local_amount:,.{decimals}f} {currency}\n"
-            f"USD price: ${usd_amount:.2f}\n"
-            f"Live indicative rate: 1 USD = {fx_rate} {currency}\n\n"
-            "🏦 BANK DETAILS\n"
-            "Account name: Openhub\n"
-            "Bank: Kuda\n"
-            "Account number: 3003661489\n\n"
-            "⚠️ IMPORTANT\n"
+            "🏦 BANK TRANSFER PAYMENT\\n"
+            "━━━━━━━━━━━━━━━━━━\\n\\n"
+            "📦 ORDER INFORMATION\\n"
+            f"Order: #{oid}\\n"
+            f"Item: {pending['details']}\\n\\n"
+            "💳 PAYMENT SUMMARY\\n"
+            f"Amount to pay: {local_amount:,.{decimals}f} {currency}\\n"
+            f"USD price: ${usd_amount:.2f}\\n"
+            f"Live indicative rate: 1 USD = {fx_rate} {currency}\\n\\n"
+            "🏦 BANK DETAILS\\n"
+            "Account name: Openhub\\n"
+            "Bank: Kuda\\n"
+            "Account number: 3003661489\\n\\n"
+            "⚠️ IMPORTANT\\n"
             "Kuda is a Nigerian NGN account. If your selected currency is not NGN, "
-            "use a service that converts your payment to NGN before it reaches this account.\n\n"
-            "📩 NEXT STEP\n"
+            "use a service that converts your payment to NGN before it reaches this account.\\n\\n"
+            "📩 NEXT STEP\\n"
             "After transferring, send your transaction reference here. "
             "Admin verification is manual.",
             reply_markup=InlineKeyboardMarkup([
