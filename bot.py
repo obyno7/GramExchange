@@ -565,6 +565,27 @@ def get_usd_fx_rate(currency):
     return Decimal(str(payload["rates"][currency]))
 
 
+
+BANK_TRANSFER_COUNTRIES = ["AFGHANISTAN","ALBANIA","ALGERIA","ANDORRA","ANGOLA","ANTIGUA AND BARBUDA","ARGENTINA","ARMENIA","AUSTRALIA","AUSTRIA","AZERBAIJAN","BAHAMAS","BAHRAIN","BANGLADESH","BARBADOS","BELARUS","BELGIUM","BELIZE","BENIN","BHUTAN","BOLIVIA","BOSNIA AND HERZEGOVINA","BOTSWANA","BRAZIL","BRUNEI","BULGARIA","BURKINA FASO","BURUNDI","CABO VERDE","CAMBODIA","CAMEROON","CANADA","CENTRAL AFRICAN REPUBLIC","CHAD","CHILE","CHINA","COLOMBIA","COMOROS","COSTA RICA","CROATIA","CUBA","CYPRUS","CZECHIA","DENMARK","DJIBOUTI","DOMINICA","DOMINICAN REPUBLIC","DR CONGO","ECUADOR","EGYPT","EL SALVADOR","EQUATORIAL GUINEA","ERITREA","ESTONIA","ESWATINI","ETHIOPIA","FIJI","FINLAND","FRANCE","GABON","GAMBIA","GEORGIA","GERMANY","GHANA","GREECE","GRENADA","GUATEMALA","GUINEA","GUINEA-BISSAU","GUYANA","HAITI","HONDURAS","HUNGARY","ICELAND","INDIA","INDONESIA","IRAN","IRAQ","IRELAND","ISRAEL","ITALY","IVORY COAST","JAMAICA","JAPAN","JORDAN","KAZAKHSTAN","KENYA","KIRIBATI","KOSOVO","KUWAIT","KYRGYZSTAN","LAOS","LATVIA","LEBANON","LESOTHO","LIBERIA","LIBYA","LIECHTENSTEIN","LITHUANIA","LUXEMBOURG","MADAGASCAR","MALAWI","MALAYSIA","MALDIVES","MALI","MALTA","MARSHALL ISLANDS","MAURITANIA","MAURITIUS","MEXICO","MICRONESIA","MOLDOVA","MONACO","MONGOLIA","MONTENEGRO","MOROCCO","MOZAMBIQUE","MYANMAR","NAMIBIA","NAURU","NEPAL","NETHERLANDS","NEW ZEALAND","NICARAGUA","NIGER","NIGERIA","NORTH KOREA","NORTH MACEDONIA","NORWAY","OMAN","PAKISTAN","PALAU","PALESTINE","PANAMA","PAPUA NEW GUINEA","PARAGUAY","PERU","PHILIPPINES","POLAND","PORTUGAL","QATAR","REPUBLIC OF THE CONGO","ROMANIA","RUSSIA","RWANDA","SAINT KITTS AND NEVIS","SAINT LUCIA","SAINT VINCENT AND THE GRENADINES","SAMOA","SAN MARINO","SAO TOME AND PRINCIPE","SAUDI ARABIA","SENEGAL","SERBIA","SEYCHELLES","SIERRA LEONE","SINGAPORE","SLOVAKIA","SLOVENIA","SOLOMON ISLANDS","SOMALIA","SOUTH AFRICA","SOUTH KOREA","SOUTH SUDAN","SPAIN","SRI LANKA","SUDAN","SURINAME","SWEDEN","SWITZERLAND","SYRIA","TAIWAN","TAJIKISTAN","TANZANIA","THAILAND","TIMOR-LESTE","TOGO","TONGA","TRINIDAD AND TOBAGO","TUNISIA","TURKEY","TURKMENISTAN","TUVALU","UGANDA","UKRAINE","UNITED ARAB EMIRATES","UNITED KINGDOM","UNITED STATES","URUGUAY","UZBEKISTAN","VANUATU","VATICAN CITY","VENEZUELA","VIETNAM","YEMEN","ZAMBIA","ZIMBABWE"]
+
+def bank_country_keyboard(page=0):
+    page_size = 20
+    start = page * page_size
+    subset = BANK_TRANSFER_COUNTRIES[start:start + page_size]
+    rows = []
+    for i in range(0, len(subset), 2):
+        row = [InlineKeyboardButton("🌍 " + name, callback_data=f"buycountry:{BANK_TRANSFER_COUNTRIES.index(name)}") for name in subset[i:i+2]]
+        rows.append(row)
+    nav = []
+    if page > 0:
+        nav.append(InlineKeyboardButton("⬅️ Previous", callback_data=f"buycountry_page:{page-1}"))
+    if start + page_size < len(BANK_TRANSFER_COUNTRIES):
+        nav.append(InlineKeyboardButton("Next ➡️", callback_data=f"buycountry_page:{page+1}"))
+    if nav:
+        rows.append(nav)
+    rows.append([InlineKeyboardButton("❌ Cancel", callback_data="back")])
+    return InlineKeyboardMarkup(rows)
+
 def create_order(uid, kind, details, amount="0"):
 
     with connect() as conn:
@@ -1138,6 +1159,69 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     ensure_user(query.from_user)
 
+    if data.startswith("buycountry_page:"):
+        page = max(0, int(data.split(":", 1)[1]))
+        await safe_edit(
+            query,
+            "🌍 SELECT YOUR COUNTRY\\n━━━━━━━━━━━━━━━━━━\\n"
+            "Choose your country from the list below:",
+            bank_country_keyboard(page)
+        )
+        return
+
+    if data.startswith("buycountry:"):
+        index = int(data.split(":", 1)[1])
+        if index < 0 or index >= len(BANK_TRANSFER_COUNTRIES):
+            await safe_answer(query, "Invalid country selection. Please try again.", show_alert=True)
+            return
+        country = BANK_TRANSFER_COUNTRIES[index]
+        pending = ctx.user_data.get("pending_purchase")
+        if not pending or pending.get("kind") != "BUY_STARS":
+            await safe_answer(query, "Please select a Buy Stars package first.", show_alert=True)
+            return
+        await safe_answer(query, f"Selected: {country}")
+        try:
+            currency = await asyncio.to_thread(get_country_currency, country)
+            fx_rate = await asyncio.to_thread(get_usd_fx_rate, currency)
+            usd_amount = Decimal(str(pending["amount"]))
+            if fx_rate <= 0 or usd_amount <= 0:
+                raise ValueError("Invalid amount or exchange rate")
+            decimals = 0 if currency in {"JPY", "KRW", "VND", "CLP", "PYG", "UGX", "RWF", "XAF", "XOF"} else 2
+            local_amount = (usd_amount * fx_rate).quantize(Decimal("1") if decimals == 0 else Decimal("0.01"))
+        except Exception:
+            logging.exception("Could not calculate bank transfer quote for selected country %s", country)
+            await query.message.reply_text(
+                f"❌ I couldn't retrieve the exchange rate for {country}. Please choose another country or try again."
+            )
+            return
+        details = f"{pending['details']} | Bank transfer: {local_amount:,.{decimals}f} {currency} | Country: {country}"
+        oid = create_order(uid, pending["kind"], details, pending["amount"])
+        with connect() as db:
+            db.execute(
+                "UPDATE orders SET reference=? WHERE id=? AND user_id=?",
+                (f"PAYMENT:BANK_TRANSFER_PENDING:{currency}:{local_amount}:{fx_rate}", oid, uid)
+            )
+        ctx.user_data.pop("pending_purchase", None)
+        ctx.user_data["bank_payment_order_id"] = oid
+        ctx.user_data["mode"] = "bank_payment_reference"
+        await query.message.reply_text(
+            "🏦 BANK TRANSFER PAYMENT\\n━━━━━━━━━━━━━━━━━━\\n\\n"
+            f"Order: #{oid}\\nItem: {pending['details']}\\n"
+            f"Amount to pay: {local_amount:,.{decimals}f} {currency}\\n"
+            f"USD price: ${usd_amount:.2f}\\n"
+            f"Live indicative rate: 1 USD = {fx_rate} {currency}\\n\\n"
+            "🏦 BANK DETAILS\\nAccount name: Openhub\\nBank: Kuda\\n"
+            "Account number: 3003661489\\n\\n"
+            "Please note: Kuda is a Nigerian NGN account. If your selected currency is not NGN, "
+            "you must use a service that converts your payment to NGN before it reaches this account.\\n\\n"
+            "After transferring, send your transaction reference here. Admin verification is manual.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("📋 Copy Account Number", copy_text=CopyTextButton(text="3003661489"))],
+                [InlineKeyboardButton("❌ Cancel", callback_data="back")]
+            ])
+        )
+        return
+
     # Record every inline-button click from customers (never count admins).
     if not is_admin(uid):
         try:
@@ -1533,12 +1617,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not pending or pending.get("kind") != "BUY_STARS":
             await safe_answer(query, "Please select a Buy Stars package first.", show_alert=True)
             return
-        ctx.user_data["mode"] = "buy_bank_country"
         await safe_edit(
             query,
-            "🏦 BANK TRANSFER\n━━━━━━━━━━━━━━━━━━\n\n"
-            "Enter your country name so I can calculate the payment amount "
-            "in your local currency using the latest available exchange rate."
+            "🌍 SELECT YOUR COUNTRY\\n━━━━━━━━━━━━━━━━━━\\n"
+            "Choose your country from the list. I'll calculate the amount using the latest exchange rate.",
+            bank_country_keyboard(0)
         )
         return
 
