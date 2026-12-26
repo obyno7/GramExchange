@@ -2882,7 +2882,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if not match:
                 continue
             key = re.sub(r"[^a-z]", "", match.group(1).lower())
-            fields[key] = match.group(2).strip().strip("`'\\"")
+            fields[key] = match.group(2).strip().strip("`'")
         holder = (fields.get("accountholdername") or fields.get("accountname")
                   or fields.get("fullname") or fields.get("name"))
         bank = fields.get("bankname") or fields.get("bank")
