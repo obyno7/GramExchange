@@ -2916,7 +2916,6 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if mode == "sell_bank_details":
         # Accept labelled bank details flexibly (case, punctuation and separators).
-        import re
         fields = {}
         for line in (text or "").splitlines():
             line = line.strip().lstrip("•-*▪️ ").strip()
