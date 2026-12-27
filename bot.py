@@ -413,6 +413,17 @@ def init_db():
             conn.execute(
                 "INSERT INTO sell_settings(setting, value) VALUES('join_verification_spotify_message_v11', '1')"
             )
+        # Replace the saved Spotify URL text with the clean button-only message.
+        if not conn.execute(
+            "SELECT 1 FROM sell_settings WHERE setting='join_verification_spotify_button_only_v12'"
+        ).fetchone():
+            conn.execute(
+                "UPDATE sell_settings SET value=? WHERE setting='join_request_verification_message'",
+                (DEFAULT_JOIN_VERIFICATION,)
+            )
+            conn.execute(
+                "INSERT INTO sell_settings(setting, value) VALUES('join_verification_spotify_button_only_v12', '1')"
+            )
         # Add the second community invite to the built-in verification message once.
         # Only replace the known previous default; preserve admin-customized messages.
         if not conn.execute(
