@@ -125,7 +125,7 @@ def usd_to_telegram_stars(usd):
 def payment_method_keyboard():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("⭐ Pay with Telegram Stars", callback_data="paymethod:stars")],
-        [InlineKeyboardButton("💎 TON/GRAM Wallet", callback_data="buy_ton_wallet")],
+        [InlineKeyboardButton("💎 Tonkeeper Wallet", callback_data="buy_ton_wallet")],
         [InlineKeyboardButton("🏦 Bank Transfer", callback_data="buy_bank_transfer")],
         [InlineKeyboardButton("❌ Cancel", callback_data="back")]
     ])
@@ -2060,14 +2060,14 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data["wallet_payment_order_id"] = oid
         await safe_edit(
             query,
-            "💎 TON/GRAM EXCHANGE — TON PAYMENT\n"
+            "💎 TONKEEPER WALLET PAYMENT\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
             f"🧾 Order: #{oid}\n"
             f"⭐ Package: {pending['details']}\n"
             f"💵 Order value: USD {Decimal(pending['amount']):.2f}\n"
             f"📈 Live TON rate: USD {ton_usd:.4f}\n\n"
             f"💎 Send exactly: {ton_amount:.9f} TON\n"
-            "💳 Receiving wallet:\n"
+            "💳 Tonkeeper receiving address:\n"
             f"{TON_RECEIVING_WALLET}\n\n"
             "1. Tap Open Tonkeeper below.\n"
             "2. Confirm the TON amount and complete the transfer.\n"
@@ -2144,7 +2144,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "🛒 BUY TELEGRAM STARS\n\n"
             "Choose a package below.\n"
             "Payment and delivery are handled manually by the admin. "
-            "Choose Telegram Stars or the TON/GRAM wallet after selecting a package.",
+            "Choose Telegram Stars or Tonkeeper Wallet after selecting a package.",
             InlineKeyboardMarkup(buttons)
         )
         return
