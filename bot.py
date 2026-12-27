@@ -79,8 +79,7 @@ DEFAULT_JOIN_VERIFICATION = (
     "🛡️ AUTOMATIC JOIN APPROVAL\n\n"
     "Welcome to TON/GRAM Exchange! 🎉\n\n"
     "Your join request is pending.\n\n"
-    "🎧 Enjoy this music while you complete verification:\n"
-    "https://open.spotify.com/album/78q0aQneILXqVKxl4rSaaB?si=WCuIiwD1Qeesc6ngBlIMGQ&utm_source=copy-link\n\n"
+    "🎧 Listen to music using the Spotify button below.\n\n"
     "📢 You can also join our TON/GRAM community using the Channel 2 button below.\n\n"
     "✅ Your join request will be approved automatically after Channel 1 membership is verified."
 )
