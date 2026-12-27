@@ -94,6 +94,31 @@ PAYMENT_INFO = os.getenv(
     "Send the exact amount shown and submit your transaction reference."
 )
 
+TON_RECEIVING_WALLET = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
+
+def fetch_ton_usd_price():
+    """Fetch the current TON/USD price from CoinGecko's public API."""
+    url = "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd"
+    request = urllib.request.Request(url, headers={"User-Agent": "TonGramExchangeBot/1.0"})
+    with urllib.request.urlopen(request, timeout=12) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    price = Decimal(str(payload["the-open-network"]["usd"]))
+    if price <= 0:
+        raise ValueError("Invalid TON/USD price")
+    return price
+
+async def build_tonkeeper_payment(usd_amount, order_id):
+    ton_usd = await asyncio.to_thread(fetch_ton_usd_price)
+    ton_amount = Decimal(str(usd_amount)) / ton_usd
+    nano_ton = int((ton_amount * Decimal("1000000000")).to_integral_value(rounding="ROUND_UP"))
+    display_ton = Decimal(nano_ton) / Decimal("1000000000")
+    memo = urllib.parse.quote("TON/GRAM Exchange order #" + str(order_id), safe="")
+    link = (
+        "https://app.tonkeeper.com/transfer/" + TON_RECEIVING_WALLET
+        + "?amount=" + str(nano_ton) + "&text=" + memo
+    )
+    return ton_usd, display_ton, link
+
 def usd_to_telegram_stars(usd):
     return int((Decimal(str(usd)) * STARS_PER_USD).quantize(Decimal("1"), rounding="ROUND_HALF_UP"))
 
@@ -2003,43 +2028,82 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
 
     # --------------------------------------
-    # TON WALLET INFO FROM BUY STARS
-    # --------------------------------------
+    # LIVE TON PAYMENT LINK FROM BUY STARS
     if data == "buy_ton_wallet":
         pending = ctx.user_data.get("pending_purchase")
-        if not pending:
-            await safe_answer(query, "Please select a Stars package first.", show_alert=True)
+        if not pending or pending.get("kind") != "BUY_STARS":
+            await safe_answer(query, "Please select a Buy Stars package first.", show_alert=True)
             return
-        wallet_address = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
         oid = create_order(uid, pending["kind"], pending["details"], pending["amount"])
+        try:
+            ton_usd, ton_amount, tonkeeper_link = await build_tonkeeper_payment(pending["amount"], oid)
+        except Exception:
+            logging.exception("Could not create live TON payment link")
+            with connect() as db:
+                db.execute(
+                    "UPDATE orders SET status='CANCELLED', reference='PAYMENT:RATE_ERROR' WHERE id=? AND user_id=?",
+                    (oid, uid)
+                )
+            await safe_answer(query, "Live TON price is temporarily unavailable. Please try again shortly.", show_alert=True)
+            return
         with connect() as db:
             db.execute(
-                "UPDATE orders SET reference=? WHERE id=?",
-                ("PAYMENT:TON_PENDING", oid)
+                "UPDATE orders SET reference=?, details=? WHERE id=? AND user_id=?",
+                (
+                    "PAYMENT:TON_PENDING:TON=" + str(ton_amount) + ":TON_USD=" + str(ton_usd),
+                    pending["details"] + " | TON due: " + str(ton_amount) + " TON (rate locked at USD " + str(ton_usd) + "/TON)",
+                    oid,
+                    uid
+                )
             )
         ctx.user_data.pop("pending_purchase", None)
         ctx.user_data["wallet_payment_order_id"] = oid
-        ctx.user_data["mode"] = "wallet_reference"
         await safe_edit(
             query,
-            "💎 TON/GRAM WALLET PAYMENT\n"
+            "💎 TON/GRAM EXCHANGE — TON PAYMENT\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
-            f"Order: #{oid}\n"
-            f"Item: {pending['details']}\n"
-            f"Order value: ${Decimal(pending['amount']):.2f} USD\n\n"
-            "💳 TON wallet address:\n"
-            f"{wallet_address}\n\n"
-            "⚠️ IMPORTANT: Contact support to confirm the exact TON amount before sending. "
-            "Do not transfer until you have the confirmed amount.\n\n"
-            "After payment, send the TON transaction hash in this chat. "
-            "The admin will verify it manually. This bot does NOT automatically detect or confirm TON transfers.",
+            f"🧾 Order: #{oid}\n"
+            f"⭐ Package: {pending['details']}\n"
+            f"💵 Order value: USD {Decimal(pending['amount']):.2f}\n"
+            f"📈 Live TON rate: USD {ton_usd:.4f}\n\n"
+            f"💎 Send exactly: {ton_amount:.9f} TON\n"
+            "💳 Receiving wallet:\n"
+            f"{TON_RECEIVING_WALLET}\n\n"
+            "1. Tap Open Tonkeeper below.\n"
+            "2. Confirm the TON amount and complete the transfer.\n"
+            "3. Return here and tap I've Paid.\n"
+            "4. Send your transaction hash for admin verification.\n\n"
+            "⚠️ Your order is not approved until an admin verifies the transfer.",
             InlineKeyboardMarkup([
-                [InlineKeyboardButton(
-                    "📋 Copy Wallet Address",
-                    copy_text=CopyTextButton(text=wallet_address)
-                )],
+                [InlineKeyboardButton("💸 Open Tonkeeper", url=tonkeeper_link)],
+                [InlineKeyboardButton("✅ I've Paid", callback_data=f"ton_paid:{oid}")],
                 [InlineKeyboardButton("❌ Cancel", callback_data="back")]
             ])
+        )
+        return
+
+    if data.startswith("ton_paid:"):
+        try:
+            oid = int(data.split(":", 1)[1])
+        except (ValueError, IndexError):
+            await safe_answer(query, "Invalid payment order.", show_alert=True)
+            return
+        order = get_order(oid)
+        if (
+            not order
+            or int(order["user_id"]) != uid
+            or str(order["status"]).upper() != "PENDING"
+            or not str(order["reference"] or "").startswith("PAYMENT:TON_PENDING:")
+        ):
+            await safe_answer(query, "This TON payment order is not available.", show_alert=True)
+            return
+        ctx.user_data["wallet_payment_order_id"] = oid
+        ctx.user_data["mode"] = "wallet_reference"
+        await safe_answer(query, "Please submit your TON transaction hash.")
+        await query.message.reply_text(
+            f"✅ PAYMENT SUBMISSION — ORDER #{oid}\n\n"
+            "Please send the TON transaction hash in this chat. "
+            "Your payment will remain pending until an admin verifies it."
         )
         return
 
