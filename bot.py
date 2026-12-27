@@ -1222,7 +1222,8 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 ]
                 await update.message.reply_text(
                     get_join_verification_message(),
-                    reply_markup=InlineKeyboardMarkup(buttons)
+                    reply_markup=InlineKeyboardMarkup(buttons),
+                    disable_web_page_preview=True
                 )
                 return
             await update.message.reply_text(
@@ -3619,7 +3620,8 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await ctx.bot.send_message(
             chat_id=request.user_chat_id,
             text=get_join_verification_message(),
-            reply_markup=InlineKeyboardMarkup(buttons)
+            reply_markup=InlineKeyboardMarkup(buttons),
+            disable_web_page_preview=True
         )
         logging.info(
             "Sent pre-approval verification message: chat_id=%s user_id=%s",
