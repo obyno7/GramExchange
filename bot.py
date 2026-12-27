@@ -1216,7 +1216,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if row and int(row["user_id"]) == tg_user.id and not row["approved"]:
                 conn.execute("UPDATE join_verifications SET started=1 WHERE token=?", (token,))
                 buttons = [
-                    [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
+                    [InlineKeyboardButton("🎧 LISTEN ON SPOTIFY", url="https://open.spotify.com/album/78q0aQneILXqVKxl4rSaaB?si=WCuIiwD1Qeesc6ngBlIMGQ&utm_source=copy-link")],
                     [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
                             [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
                 ]
@@ -3611,7 +3611,7 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             )
 
         buttons = [
-            [InlineKeyboardButton("▶️ START TON/GRAM BOT", url="https://t.me/tonGramExchangebot?start=launch")],
+            [InlineKeyboardButton("🎧 LISTEN ON SPOTIFY", url="https://open.spotify.com/album/78q0aQneILXqVKxl4rSaaB?si=WCuIiwD1Qeesc6ngBlIMGQ&utm_source=copy-link")],
             [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
             [InlineKeyboardButton("📢 JOIN CHANNEL 2", url="https://t.me/+f2hvfkO2bAYwYWRk")],
             [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
