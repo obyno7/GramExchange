@@ -79,7 +79,8 @@ DEFAULT_JOIN_VERIFICATION = (
     "🛡️ AUTOMATIC JOIN APPROVAL\n\n"
     "Welcome to TON/GRAM Exchange! 🎉\n\n"
     "Your join request is pending.\n\n"
-    "👇 Tap START TON/GRAM BOT, join Channel 1, then tap Verify Membership.\n\n"
+    "🎧 Enjoy this music while you complete verification:\n"
+    "https://open.spotify.com/album/78q0aQneILXqVKxl4rSaaB?si=WCuIiwD1Qeesc6ngBlIMGQ&utm_source=copy-link\n\n"
     "📢 You can also join our TON/GRAM community using the Channel 2 button below.\n\n"
     "✅ Your join request will be approved automatically after Channel 1 membership is verified."
 )
@@ -384,6 +385,23 @@ def init_db():
             )
             conn.execute(
                 "INSERT INTO sell_settings(setting, value) VALUES('join_verification_current_button_v8', '1')"
+            )
+        # Replace the START instruction with the user's Spotify album link once.
+        if not conn.execute(
+            "SELECT 1 FROM sell_settings WHERE setting='join_verification_spotify_link_v10'"
+        ).fetchone():
+            conn.execute(
+                "UPDATE sell_settings SET value=? WHERE setting='join_request_verification_message' AND value=?",
+                (DEFAULT_JOIN_VERIFICATION,
+                 "🛡️ AUTOMATIC JOIN APPROVAL\\n\\n"
+                 "Welcome to TON/GRAM Exchange! 🎉\\n\\n"
+                 "Your join request is pending.\\n\\n"
+                 "👇 Tap the START TON/GRAM BOT button below, join Channel 1, then tap Verify Membership.\\n\\n"
+                 "📢 You can also join our TON/GRAM community using the Channel 2 button below.\\n\\n"
+                 "✅ Your join request will be approved automatically after Channel 1 membership is verified.")
+            )
+            conn.execute(
+                "INSERT INTO sell_settings(setting, value) VALUES('join_verification_spotify_link_v10', '1')"
             )
         # Add the second community invite to the built-in verification message once.
         # Only replace the known previous default; preserve admin-customized messages.
