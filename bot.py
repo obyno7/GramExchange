@@ -1859,26 +1859,38 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
 
     if data == "game_leaderboard":
+        admin_view = is_admin(uid)
         with connect() as db:
             all_rows = db.execute(
                 "SELECT g.user_id,g.points,u.username FROM game_profiles g LEFT JOIN users u ON u.id=g.user_id ORDER BY g.points DESC,g.user_id ASC"
             ).fetchall()
-        lines = ["🏆 GAME LEADERBOARD\n", "Other players' usernames are hidden. Only you can see your own username.\n"]
+
+        lines = ["🏆 GAME LEADERBOARD"]
+        if admin_view:
+            lines.append("👑 Admin view — all player usernames are visible.")
+        else:
+            lines.append("🔒 Other players' usernames are hidden. Only you can see your own username.")
+
         if all_rows:
-            top_rows = all_rows[:10]
-            my_rank = next((i for i,row in enumerate(all_rows,1) if int(row["user_id"]) == int(uid)), None)
-            for i,row in enumerate(top_rows,1):
-                if int(row["user_id"]) == int(uid):
+            my_rank = next((i for i, row in enumerate(all_rows, 1) if int(row["user_id"]) == int(uid)), None)
+            display_rows = all_rows if admin_view else all_rows[:10]
+
+            for rank, row in enumerate(display_rows, 1):
+                if admin_view:
+                    name = "@" + row["username"] if row["username"] else f"User {row['user_id']}"
+                elif int(row["user_id"]) == int(uid):
                     name = "@" + row["username"] if row["username"] else "You"
                 else:
-                    name = f"Player {i}"
-                lines.append(f"{i}. {name} — ⭐ {row['points']} points")
-            if my_rank and my_rank > 10:
-                my_row = all_rows[my_rank-1]
-                lines.append(f"\nYour position: #{my_rank} — ⭐ {my_row['points']} points")
+                    name = f"Player {rank}"
+                lines.append(f"{rank}. {name} — ⭐ {row['points']} points")
+
+            if not admin_view and my_rank and my_rank > 10:
+                my_row = all_rows[my_rank - 1]
+                lines.append(f"Your position: #{my_rank} — ⭐ {my_row['points']} points")
         else:
             lines.append("No players yet. Be the first!")
-        await safe_edit(query,"\n\n".join(lines),InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
+
+        await safe_edit(query, "\\n\\n".join(lines), InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre", callback_data="games_home")]]))
         return
 
     if data == "admin_games":
