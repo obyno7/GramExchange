@@ -1193,31 +1193,21 @@ async def make_order(
 # START COMMAND
 
 async def show_stars_menu_after_delay(bot, chat_id, message_id):
-    """Change only the welcome text after 10 seconds; leave the existing buttons untouched."""
+    """Show the Buy & Sell prompt after 5 seconds while keeping the same buttons."""
     await asyncio.sleep(5)
     try:
-        welcome_user = get_user(chat_id)
-        welcome_balance = Decimal(welcome_user["balance"]) if welcome_user else Decimal("0.00")
         await bot.edit_message_text(
             chat_id=chat_id,
             message_id=message_id,
             text=(
-                "👋 Welcome to Ton/Gram Exchange!\n"
-                "\n"
-                "⭐ Sell Stars\n"
-                "⭐ Buy Stars\n"
-                "💎 Premium\n"
-                "🛡️ Escrow\n"
-                "\n"
-                f"Rate: ${get_sell_rate()} per Star\n"
-                f"Your USDT Balance: ${welcome_balance:.2f}\n"
-                "\n"
-                "👇 Choose an option:"
+                "💱 BUY & SELL\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                "Choose the service you need:"
             ),
             reply_markup=main_menu(chat_id)
         )
     except Exception:
-        logging.exception("Could not update the welcome text after 10 seconds")
+        logging.exception("Could not update the welcome text after 5 seconds")
 
 
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
