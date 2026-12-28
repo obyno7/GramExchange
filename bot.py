@@ -514,6 +514,11 @@ def init_db():
             conn.execute("ALTER TABLE tasks ADD COLUMN chat_id INTEGER")
         if "reward" not in task_columns:
             conn.execute("ALTER TABLE tasks ADD COLUMN reward TEXT NOT NULL DEFAULT '0.50'")
+        withdrawal_columns = {row["name"] for row in conn.execute("PRAGMA table_info(task_withdrawals)").fetchall()}
+        if "ton_amount" not in withdrawal_columns:
+            conn.execute("ALTER TABLE task_withdrawals ADD COLUMN ton_amount TEXT NOT NULL DEFAULT '0'")
+        if "ton_usd_price" not in withdrawal_columns:
+            conn.execute("ALTER TABLE task_withdrawals ADD COLUMN ton_usd_price TEXT NOT NULL DEFAULT '0'")
         claim_columns = [row["name"] for row in conn.execute("PRAGMA table_info(task_claims)").fetchall()]
         if "proof" not in claim_columns:
             conn.execute("ALTER TABLE task_claims ADD COLUMN proof TEXT NOT NULL DEFAULT ''")
@@ -3163,7 +3168,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_answer(query, "Minimum withdrawal is $5.00 USDT.", show_alert=True)
             return
         ctx.user_data["mode"] = "task_withdraw_wallet"
-        await safe_edit(query, "Send your USDT wallet address and network name. Your request will be reviewed and paid manually by an admin.")
+        await safe_edit(query, "💎 TON WITHDRAWAL\n\nSend your TON wallet address (Tonkeeper address). Your USDT-denominated rewards will be converted to TON using the current TON/USD rate when you submit the request. An admin will review and send the TON payout.")
         return
 
     if data == "admin_task_withdrawals":
@@ -3178,7 +3183,8 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         msg = "💸 PENDING TASK WITHDRAWALS\n\n"
         buttons = []
         for w in rows:
-            msg += "Request #" + str(w["id"]) + "\nUser: " + str(w["user_id"]) + "\nAmount: $" + format(Decimal(w["amount"]), ".2f") + " USDT\nWallet/network: " + w["wallet"] + "\n\n"
+            ton_amount = Decimal(w["ton_amount"] or "0")
+            msg += "Request #" + str(w["id"]) + "\nUser: " + str(w["user_id"]) + "\nReward value: $" + format(Decimal(w["amount"]), ".2f") + " USDT\nTON payout: " + format(ton_amount, ".6f") + " TON\nRate: $" + format(Decimal(w["ton_usd_price"] or "0"), ".4f") + " per TON\nTON wallet: " + w["wallet"] + "\n\n"
             buttons.append([InlineKeyboardButton("Mark #" + str(w["id"]) + " Paid", callback_data="task_withdraw_paid:" + str(w["id"])), InlineKeyboardButton("Reject", callback_data="task_withdraw_reject:" + str(w["id"]))])
         buttons.append([InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")])
         await safe_edit(query, msg, grid_keyboard(buttons))
@@ -3205,7 +3211,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 db.execute("UPDATE task_withdrawals SET status='REJECTED' WHERE id=?", (wid,))
                 db.execute("UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+?) WHERE user_id=?", (w["amount"],w["user_id"]))
         try:
-            note = "Your USDT payout was marked as paid by the admin." if action == "task_withdraw_paid" else "Your withdrawal was rejected and the amount was returned to your rewards balance."
+            note = "Your TON payout was marked as sent by the admin." if action == "task_withdraw_paid" else "Your withdrawal was rejected and the amount was returned to your rewards balance."
             await ctx.bot.send_message(w["user_id"], "Task withdrawal #" + str(wid) + ": " + note)
         except Exception:
             pass
@@ -3601,6 +3607,47 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"✅ Task added: {title}\n\nUsers will submit screenshot proof for admin review.",
             reply_markup=grid_keyboard([[InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")]])
         )
+        return
+
+    if mode == "task_withdraw_wallet":
+        wallet = text.strip()
+        # Accept standard user-friendly TON addresses (EQ/UQ) or raw TON workchain addresses.
+        is_friendly = bool(re.fullmatch(r"(?:EQ|UQ)[A-Za-z0-9_-]{46}", wallet))
+        is_raw = bool(re.fullmatch(r"-?\d+:[0-9a-fA-F]{64}", wallet))
+        if not (is_friendly or is_raw):
+            await message.reply_text("That doesn't look like a valid TON wallet address. Please send your Tonkeeper TON address (usually starts with EQ or UQ).")
+            return
+        try:
+            ton_price = await asyncio.to_thread(fetch_ton_usd_price)
+        except Exception:
+            logging.exception("Could not fetch TON/USD rate for task withdrawal")
+            await message.reply_text("I couldn't get the live TON exchange rate right now. Your balance is safe. Please try again in a moment.")
+            return
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT balance FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
+            balance = Decimal(row["balance"]) if row else Decimal("0.00")
+            if balance < Decimal("5.00"):
+                db.rollback()
+                ctx.user_data.pop("mode", None)
+                await message.reply_text("Your available rewards balance is below the $5.00 minimum withdrawal.")
+                return
+            ton_amount = (balance / ton_price).quantize(Decimal("0.000001"))
+            db.execute("INSERT INTO task_withdrawals(user_id,amount,wallet,status,created,ton_amount,ton_usd_price) VALUES(?,?,?,'PENDING',?,?,?)", (uid, f"{balance:.2f}", wallet, datetime.utcnow().isoformat(), f"{ton_amount:.6f}", str(ton_price)))
+            db.execute("UPDATE task_rewards SET balance='0.00' WHERE user_id=?", (uid,))
+            withdrawal_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+            db.commit()
+        ctx.user_data.pop("mode", None)
+        await message.reply_text(`f"✅ TON WITHDRAWAL REQUEST SUBMITTED\n\nRequest: #{withdrawal_id}\nReward value: ${balance:.2f} USDT\nEstimated payout: {ton_amount:.6f} TON\n"
+            f"TON/USD rate: ${ton_price:.4f}\n\n"
+            "Your request is pending admin review. Your TON will be sent to the wallet address you provided after approval.",
+            reply_markup=grid_keyboard([[InlineKeyboardButton("💵 My Rewards", callback_data="rewards_dashboard")], [InlineKeyboardButton("🏠 Main Menu", callback_data="menu")]])
+        )
+        for admin_id in ADMIN_IDS:
+            try:
+                await ctx.bot.send_message(chat_id=admin_id, text=f"💎 NEW TON TASK WITHDRAWAL\n\nRequest: #{withdrawal_id}\nUser ID: {uid}\nReward value: ${balance:.2f} USDT\nPayout: {ton_amount:.6f} TON\nTON/USD: ${ton_price:.4f}\nWallet: {wallet}")
+            except Exception:
+                logging.exception("Could not notify admin %s about TON withdrawal", admin_id)
         return
 
     if mode == "task_proof":
