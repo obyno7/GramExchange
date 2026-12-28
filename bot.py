@@ -1328,8 +1328,6 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         "Play games, complete tasks, earn points and track your rewards.\n\n"
         "💱 BUY & SELL\n"
         f"Buy or sell Telegram Stars at ${get_sell_rate()} per Star.\n\n"
-        "☰ MORE OPTIONS\n"
-        "Access referrals, orders, leaderboard, support and other features.\n"
         "━━━━━━━━━━━━━━━━━━\n"
         f"💰 YOUR USDT BALANCE: ${balance:.2f}\n\n"
         "🚀 Ready to get started?\n"
