@@ -238,7 +238,8 @@ def init_db():
             title TEXT NOT NULL,
             link TEXT NOT NULL,
             created TEXT,
-            chat_id INTEGER
+            chat_id INTEGER,
+            reward TEXT NOT NULL DEFAULT '0.50'
         );
         CREATE TABLE IF NOT EXISTS task_claims(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -511,11 +512,18 @@ def init_db():
         task_columns = [row["name"] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()]
         if "chat_id" not in task_columns:
             conn.execute("ALTER TABLE tasks ADD COLUMN chat_id INTEGER")
+        if "reward" not in task_columns:
+            conn.execute("ALTER TABLE tasks ADD COLUMN reward TEXT NOT NULL DEFAULT '0.50'")
         claim_columns = [row["name"] for row in conn.execute("PRAGMA table_info(task_claims)").fetchall()]
         if "proof" not in claim_columns:
             conn.execute("ALTER TABLE task_claims ADD COLUMN proof TEXT NOT NULL DEFAULT ''")
         conn.execute("INSERT OR IGNORE INTO tasks(id,title,link,created,chat_id) VALUES(1,?,?,?,?)", ("Join TON Community", "https://t.me/+Qt3rBcjY358zNzM0", datetime.utcnow().isoformat(), -1004386241997))
         conn.execute("INSERT OR IGNORE INTO tasks(id,title,link,created,chat_id) VALUES(2,?,?,?,?)", ("Join Updates Channel", "https://t.me/+f2hvfkO2bAYwYWRk", datetime.utcnow().isoformat(), -1003805174638))
+        conn.execute(
+            "INSERT INTO tasks(title,link,created,chat_id,reward) "
+            "SELECT ?,?,?,NULL,? WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE link=?)",
+            ("Visit OpenXtoys Affiliate Page", "https://openxtoys.com/affiliate/click?ref=OX8C73FDB344", datetime.utcnow().isoformat(), "5.00", "https://openxtoys.com/affiliate/click?ref=OX8C73FDB344")
+        )
         social_tasks = [
             ("Subscribe to itz OBYNO on YouTube", "https://www.youtube.com/@itzobyno7"),
             ("Follow itz OBYNO on TikTok", "https://www.tiktok.com/@itzobyno7"),
@@ -2581,7 +2589,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         with connect() as db:
             row = db.execute("SELECT balance,earned_total FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
             history = db.execute("SELECT id,amount,status FROM task_withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 5", (uid,)).fetchall()
-            task_rows = db.execute("SELECT id,title,link,chat_id FROM tasks ORDER BY id DESC").fetchall()
+            task_rows = db.execute("SELECT id,title,link,chat_id,reward FROM tasks ORDER BY id DESC").fetchall()
             count = db.execute("SELECT COUNT(*) AS n FROM task_claims WHERE user_id=? AND status='COMPLETED'", (uid,)).fetchone()["n"]
         balance = Decimal(row["balance"]) if row else Decimal("0.00")
         earned = Decimal(row["earned_total"]) if row else Decimal("0.00")
@@ -2603,7 +2611,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     claim = db.execute("SELECT status FROM task_claims WHERE task_id=? AND user_id=?", (task["id"], uid)).fetchone()
                 status = (claim["status"] or "").upper() if claim else ""
                 label = "✅ Completed" if status == "COMPLETED" else ("⏳ Awaiting admin review" if status == "PENDING" else ("❌ Rejected — submit again" if status == "REJECTED" else "Not completed"))
-                msg += f"🔹 {task['title']} — {label}\n\n"
+                msg += f"🔹 {task['title']} — ${Decimal(task['reward']):.2f} USDT — {label}\n\n"
                 task_buttons.append([InlineKeyboardButton(f"🔗 Open: {task['title'][:35]}", url=task["link"])])
                 if status not in ("COMPLETED", "PENDING"):
                     action = "📸 Submit proof" if not task["chat_id"] else "✅ Verify membership"
@@ -3047,7 +3055,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_answer(query, "Invalid task.", show_alert=True)
             return
         with connect() as db:
-            task = db.execute("SELECT id,title,chat_id FROM tasks WHERE id=?", (task_id,)).fetchone()
+            task = db.execute("SELECT id,title,chat_id,reward FROM tasks WHERE id=?", (task_id,)).fetchone()
             claim = db.execute("SELECT status FROM task_claims WHERE task_id=? AND user_id=?", (task_id, uid)).fetchone()
         if not task:
             await safe_answer(query, "Task not found.", show_alert=True)
@@ -3063,7 +3071,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         ctx.user_data["mode"] = "task_proof"
         ctx.user_data["task_proof_id"] = task_id
-        await safe_edit(query, f"📸 SUBMIT TASK PROOF\n\nTask: {task['title']}\n\nSend a screenshot showing that you completed this task. Your proof will be reviewed by an admin before the $0.50 USDT reward is credited.")
+        await safe_edit(query, f"📸 SUBMIT TASK PROOF\n\nTask: {task['title']}\nReward: ${Decimal(task['reward']):.2f} USDT\n\nSend a screenshot showing that you completed this task. Your proof will be reviewed by an admin before the reward is credited.")
         return
 
     if data.startswith("task_proof_approve:") or data.startswith("task_proof_reject:"):
@@ -3078,7 +3086,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         with connect() as db:
             row = db.execute(
-                "SELECT tc.id,tc.task_id,tc.user_id,tc.status,t.title FROM task_claims tc JOIN tasks t ON t.id=tc.task_id WHERE tc.id=?",
+                "SELECT tc.id,tc.task_id,tc.user_id,tc.status,t.title,t.reward FROM task_claims tc JOIN tasks t ON t.id=tc.task_id WHERE tc.id=?",
                 (claim_id,)
             ).fetchone()
             if not row or row["status"] != "PENDING":
@@ -3088,7 +3096,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 cur = db.execute("UPDATE task_claims SET status='COMPLETED' WHERE id=? AND status='PENDING'", (claim_id,))
                 if cur.rowcount:
                     db.execute("INSERT OR IGNORE INTO task_rewards(user_id,balance,earned_total) VALUES(?,?,?)", (row["user_id"],"0.00","0.00"))
-                    db.execute("UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+0.50), earned_total=printf('%.2f',CAST(earned_total AS REAL)+0.50) WHERE user_id=?", (row["user_id"],))
+                    db.execute("UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+?), earned_total=printf('%.2f',CAST(earned_total AS REAL)+?) WHERE user_id=?", (row["reward"], row["reward"], row["user_id"]))
             else:
                 cur = db.execute("UPDATE task_claims SET status='REJECTED' WHERE id=? AND status='PENDING'", (claim_id,))
         if not cur.rowcount:
@@ -3096,11 +3104,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         if action == "task_proof_approve":
             try:
-                await ctx.bot.send_message(row["user_id"], f"✅ Your proof for “{row['title']}” was approved. $0.50 USDT has been added to your task rewards balance.")
+                await ctx.bot.send_message(row["user_id"], f"✅ Your proof for “{row['title']}” was approved. ${Decimal(row['reward']):.2f} USDT has been added to your task rewards balance.")
             except Exception:
                 logging.warning("Could not notify user %s about approved task proof", row["user_id"])
-            await safe_answer(query, "Proof approved. $0.50 credited.")
-            await safe_edit(query, f"✅ PROOF APPROVED\n\nUser ID: {row['user_id']}\nTask: {row['title']}\nReward: $0.50 USDT")
+            await safe_answer(query, f"Proof approved. ${Decimal(row['reward']):.2f} credited.")
+            await safe_edit(query, f"✅ PROOF APPROVED\n\nUser ID: {row['user_id']}\nTask: {row['title']}\nReward: ${Decimal(row['reward']):.2f} USDT")
         else:
             try:
                 await ctx.bot.send_message(row["user_id"], f"❌ Your proof for “{row['title']}” was rejected. Please open Community Tasks and submit a clearer screenshot.")
