@@ -1181,16 +1181,30 @@ async def make_order(
 # START COMMAND
 
 async def show_stars_menu_after_delay(bot, chat_id, message_id):
-    """Show the standard four-button main menu after the welcome screen has been visible for 10 seconds."""
+    """Change only the welcome text after 10 seconds; leave the existing buttons untouched."""
     await asyncio.sleep(10)
     try:
-        await bot.edit_message_reply_markup(
+        welcome_user = get_user(chat_id)
+        welcome_balance = Decimal(welcome_user["balance"]) if welcome_user else Decimal("0.00")
+        await bot.edit_message_text(
             chat_id=chat_id,
             message_id=message_id,
-            reply_markup=main_menu(chat_id)
+            text=(
+                "👋 Welcome to Ton/Gram Exchange!\n"
+                "\n"
+                "⭐ Sell Stars\n"
+                "⭐ Buy Stars\n"
+                "💎 Premium\n"
+                "🛡️ Escrow\n"
+                "\n"
+                f"Rate: ${get_sell_rate()} per Star\n"
+                f"Your USDT Balance: ${welcome_balance:.2f}\n"
+                "\n"
+                "👇 Choose an option:"
+            )
         )
     except Exception:
-        logging.exception("Could not show the main menu after the welcome delay")
+        logging.exception("Could not update the welcome text after 10 seconds")
 
 
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -1311,7 +1325,8 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         "━━━━━━━━━━━━━━━━━━\n"
         f"💰 YOUR USDT BALANCE: ${balance:.2f}\n\n"
         "🚀 Ready to get started?\n"
-        "👇 Choose an option below!"
+        "👇 Choose an option below!",
+        reply_markup=main_menu(tg_user.id)
     )
 
     # Stop any previous welcome timer for this user, then switch this message
