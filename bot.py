@@ -178,6 +178,104 @@ logging.basicConfig(level=logging.INFO)
 # Telegram Bot API URLs contain the bot token. Suppress HTTP request logs
 # so tokens cannot be copied from Railway runtime logs.
 logging.getLogger("httpx").setLevel(logging.WARNING)
+
+# MGRAM sponsor-task integration. The API key is stored only in Railway variables.
+MGRAM_API_KEY = os.getenv("MGRAM_API_KEY", "").strip()
+MGRAM_API_BASE = "https://api.mgram.biz"
+
+
+def _mgram_request(path, payload):
+    """Synchronous HTTP worker; called through asyncio.to_thread."""
+    if not MGRAM_API_KEY:
+        return {"skip": True}
+    request = urllib.request.Request(
+        MGRAM_API_BASE + path,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {MGRAM_API_KEY}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=3) as response:
+            body = json.loads(response.read().decode("utf-8"))
+        if not isinstance(body, dict) or body.get("ok") is False:
+            return {"skip": True}
+        data = body.get("data")
+        return data if isinstance(data, dict) else {"skip": True}
+    except Exception as exc:
+        # Fail open: MGRAM outages must not make TON/GRAM Exchange unusable.
+        logging.warning("MGRAM request %s failed; allowing user through: %s", path, exc)
+        return {"skip": True}
+
+
+async def mgram_api(path, payload):
+    return await asyncio.to_thread(_mgram_request, path, payload)
+
+
+def mgram_user_payload(user):
+    return {
+        "user_id": user.id,
+        "language_code": user.language_code or "en",
+        "first_name": user.first_name,
+        "username": user.username,
+        "is_premium": bool(getattr(user, "is_premium", False)),
+    }
+
+
+def mgram_task_keyboard(data):
+    rows = []
+    for task in data.get("tasks", []) or []:
+        if task.get("status", "pending") != "pending":
+            continue
+        link = task.get("link")
+        button_text = task.get("button_text") or "Open sponsor task"
+        if isinstance(link, str) and link.startswith("https://"):
+            rows.append([InlineKeyboardButton(button_text[:60], url=link)])
+    rows.append([InlineKeyboardButton("✅ Check tasks", callback_data="mgram:check")])
+    return grid_keyboard(rows)
+
+
+def mgram_task_text(data):
+    tasks = data.get("tasks", []) or []
+    pending = sum(1 for task in tasks if task.get("status", "pending") == "pending")
+    return (
+        "📢 SPONSOR TASKS\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
+        "Please complete the sponsor task(s) below to continue using TON/GRAM Exchange.\n\n"
+        f"Pending tasks: {pending}\n\n"
+        "1. Open each task using its button.\n"
+        "2. Complete the required action in Telegram.\n"
+        "3. Return here and tap “Check tasks”."
+    )
+
+
+async def show_mgram_tasks(message, user, data=None):
+    """Show sponsor tasks and return True when normal bot handling must pause."""
+    if not MGRAM_API_KEY:
+        return False
+    if data is None:
+        data = await mgram_api("/tasks", mgram_user_payload(user))
+    if data.get("skip", True):
+        return False
+    tasks = data.get("tasks", []) or []
+    if not any(
+        isinstance(task.get("link"), str) and task.get("link", "").startswith("https://")
+        and task.get("status", "pending") == "pending"
+        for task in tasks
+    ):
+        # A malformed/empty response should never lock a user out.
+        return False
+    await message.reply_text(
+        mgram_task_text(data),
+        reply_markup=mgram_task_keyboard(data),
+        disable_web_page_preview=True,
+    )
+    return True
+
+
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
@@ -1365,6 +1463,9 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
             pass
 
+    if not is_admin(tg_user.id) and await show_mgram_tasks(update.message, tg_user):
+        return
+
     user = get_user(tg_user.id)
 
     balance = Decimal(user["balance"])
@@ -1598,6 +1699,50 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     data = query.data
 
     ensure_user(query.from_user)
+
+    # MGRAM task verification callbacks are handled before the normal menu.
+    if data == "mgram:check":
+        result = await mgram_api("/tasks/check", mgram_user_payload(query.from_user))
+        if result.get("skip"):
+            await safe_answer(query, "All sponsor tasks are completed.")
+            await query.message.reply_text(
+                "✅ Sponsor tasks completed! Tap below to open TON/GRAM Exchange.",
+                reply_markup=grid_keyboard([[InlineKeyboardButton("➡️ Continue to TON/GRAM Exchange", callback_data="mgram:continue")]])
+            )
+        else:
+            await safe_answer(query, "Some sponsor tasks are still incomplete.", show_alert=True)
+            await query.edit_message_text(
+                mgram_task_text(result),
+                reply_markup=mgram_task_keyboard(result),
+                disable_web_page_preview=True,
+            )
+        return
+
+    if data == "mgram:continue":
+        result = await mgram_api("/tasks", mgram_user_payload(query.from_user))
+        if not result.get("skip", True):
+            await safe_answer(query)
+            await query.edit_message_text(
+                mgram_task_text(result),
+                reply_markup=mgram_task_keyboard(result),
+                disable_web_page_preview=True,
+            )
+        else:
+            await safe_answer(query)
+            await query.edit_message_text(
+                "👋 Welcome to TON/GRAM Exchange!\n\n"
+                "🎮 PLAY GAMES • 📋 COMPLETE TASKS • 💵 EARN REWARDS\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                "Choose an option below to continue.",
+                reply_markup=main_menu(uid),
+            )
+        return
+
+    # Keep admin controls and existing join-verification callbacks working.
+    if not is_admin(uid) and not data.startswith("join_verify:"):
+        await safe_answer(query)
+        if await show_mgram_tasks(query.message, query.from_user):
+            return
 
     if data.startswith("buycountry_page:"):
         page = max(0, int(data.split(":", 1)[1]))
@@ -3721,6 +3866,10 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ensure_user(user)
 
     mode = ctx.user_data.get("mode")
+
+    # Gate fresh customer messages, but never interrupt an active payment, proof,\n    # withdrawal, or other multi-step input flow.
+    if not mode and not is_admin(uid) and await show_mgram_tasks(message, user):
+        return
 
     if mode == "sell":
         if not text.isdigit():
