@@ -2051,10 +2051,10 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             query,
             "💱 BUY & SELL\n━━━━━━━━━━━━━━━━━━\nChoose the service you need:",
             InlineKeyboardMarkup([
-                [InlineKeyboardButton("⭐ Buy Stars", callback_data="buy_menu")],
-                [InlineKeyboardButton("⭐ Sell Stars", callback_data="sell_menu")],
-                [InlineKeyboardButton("🕒 My Orders", callback_data="my_orders")],
-                [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
+                [InlineKeyboardButton("⭐ Buy Stars", callback_data="buy_menu"),
+                 InlineKeyboardButton("⭐ Sell Stars", callback_data="sell_menu")],
+                [InlineKeyboardButton("🕒 My Orders", callback_data="my_orders"),
+                 InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
             ])
         )
         return
