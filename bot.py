@@ -3867,7 +3867,8 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     mode = ctx.user_data.get("mode")
 
-    # Gate fresh customer messages, but never interrupt an active payment, proof,\n    # withdrawal, or other multi-step input flow.
+    # Gate fresh customer messages, but never interrupt an active payment, proof,
+    # withdrawal, or other multi-step input flow.
     if not mode and not is_admin(uid) and await show_mgram_tasks(message, user):
         return
 
