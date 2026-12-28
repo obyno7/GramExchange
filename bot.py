@@ -3638,7 +3638,8 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             withdrawal_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
             db.commit()
         ctx.user_data.pop("mode", None)
-        await message.reply_text(`f"✅ TON WITHDRAWAL REQUEST SUBMITTED\n\nRequest: #{withdrawal_id}\nReward value: ${balance:.2f} USDT\nEstimated payout: {ton_amount:.6f} TON\n"
+        await message.reply_text(
+            f"✅ TON WITHDRAWAL REQUEST SUBMITTED\n\nRequest: #{withdrawal_id}\nReward value: ${balance:.2f} USDT\nEstimated payout: {ton_amount:.6f} TON\n"
             f"TON/USD rate: ${ton_price:.4f}\n\n"
             "Your request is pending admin review. Your TON will be sent to the wallet address you provided after approval.",
             reply_markup=grid_keyboard([[InlineKeyboardButton("💵 My Rewards", callback_data="rewards_dashboard")], [InlineKeyboardButton("🏠 Main Menu", callback_data="menu")]])
