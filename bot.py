@@ -1026,34 +1026,9 @@ def is_admin(uid):
 def main_menu(user_id=None):
 
     keyboard = [
-        [
-            InlineKeyboardButton("🎮 GAME CENTRE", callback_data="games_home"),
-            InlineKeyboardButton("📋 COMPLETE TASKS", callback_data="rewards_dashboard")
-        ],
-        [
-            InlineKeyboardButton("🏆 LEADERBOARD", callback_data="game_leaderboard"),
-            InlineKeyboardButton("💵 MY REWARDS", callback_data="rewards_dashboard")
-        ],
-        [
-            InlineKeyboardButton("⭐ Sell Stars", callback_data="sell_menu"),
-            InlineKeyboardButton("⭐ Buy Stars", callback_data="buy_menu")
-        ],
-        [
-            InlineKeyboardButton("🛡️ Verification Help", callback_data="verification_menu"),
-            InlineKeyboardButton("🕒 My Orders", callback_data="my_orders")
-        ],
-        [
-            InlineKeyboardButton("🛡️ Escrow", callback_data="escrow"),
-            InlineKeyboardButton("👥 Referral", callback_data="referral")
-        ],
-        [
-            InlineKeyboardButton("⭐ Vouches", callback_data="vouches"),
-            InlineKeyboardButton("💬 Support", callback_data="support")
-        ],
-        [
-            InlineKeyboardButton("📖 FAQ", callback_data="faq"),
-            InlineKeyboardButton("ℹ️ About Us", callback_data="about")
-        ]
+        [InlineKeyboardButton("💰 TASK REWARDS", callback_data="rewards_dashboard")],
+        [InlineKeyboardButton("💱 BUY & SELL", callback_data="buy_sell_menu")],
+        [InlineKeyboardButton("☰ MORE OPTIONS", callback_data="more_options")]
     ]
 
     if user_id is not None and is_admin(user_id):
@@ -2020,6 +1995,50 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             query,
             "🏠 TON/GRAM EXCHANGE\n\nChoose an option below:",
             main_menu()
+        )
+        return
+
+    # --------------------------------------
+    # BUY & SELL SUBMENU
+    # --------------------------------------
+
+    if data == "buy_sell_menu":
+        await safe_edit(
+            query,
+            "💱 BUY & SELL\n━━━━━━━━━━━━━━━━━━\nChoose the service you need:",
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("⭐ Buy Stars", callback_data="buy_menu")],
+                [InlineKeyboardButton("⭐ Sell Stars", callback_data="sell_menu")],
+                [InlineKeyboardButton("🕒 My Orders", callback_data="my_orders")],
+                [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
+            ])
+        )
+        return
+
+    # --------------------------------------
+    # MORE OPTIONS SUBMENU
+    # --------------------------------------
+
+    if data == "more_options":
+        more_buttons = [
+            [InlineKeyboardButton("🎮 Game Centre", callback_data="games_home"),
+             InlineKeyboardButton("🏆 Leaderboard", callback_data="game_leaderboard")],
+            [InlineKeyboardButton("👥 Referral", callback_data="referral"),
+             InlineKeyboardButton("🕒 My Orders", callback_data="my_orders")],
+            [InlineKeyboardButton("🛡️ Verification Help", callback_data="verification_menu"),
+             InlineKeyboardButton("🛡️ Escrow", callback_data="escrow")],
+            [InlineKeyboardButton("⭐ Vouches", callback_data="vouches"),
+             InlineKeyboardButton("💬 Support", callback_data="support")],
+            [InlineKeyboardButton("📖 FAQ", callback_data="faq"),
+             InlineKeyboardButton("ℹ️ About Us", callback_data="about")],
+        ]
+        if is_admin(uid):
+            more_buttons.append([InlineKeyboardButton("🔐 Admin Panel", callback_data="admin_panel")])
+        more_buttons.append([InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")])
+        await safe_edit(
+            query,
+            "☰ MORE OPTIONS\n━━━━━━━━━━━━━━━━━━\nChoose another TON/GRAM Exchange feature:",
+            InlineKeyboardMarkup(more_buttons)
         )
         return
 
