@@ -1860,12 +1860,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "game_leaderboard":
         with connect() as db:
-            rows = db.execute("SELECT g.points,u.username FROM game_profiles g LEFT JOIN users u ON u.id=g.user_id ORDER BY g.points DESC LIMIT 10").fetchall()
-        lines = ["🏆 GAME LEADERBOARD\\n"]
+            rows = db.execute("SELECT points FROM game_profiles ORDER BY points DESC LIMIT 10").fetchall()
+        lines = ["🏆 GAME LEADERBOARD\\n", "Player usernames are hidden for privacy.\\n"]
         if rows:
             for i,row in enumerate(rows,1):
-                name = "@"+row["username"] if row["username"] else "Player"
-                lines.append(f"{i}. {name} — ⭐ {row['points']} points")
+                lines.append(f"{i}. Player {i} — ⭐ {row['points']} points")
         else:
             lines.append("No players yet. Be the first!")
         await safe_edit(query,"\\n".join(lines),InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
