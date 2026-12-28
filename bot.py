@@ -3722,6 +3722,97 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     mode = ctx.user_data.get("mode")
 
+    if mode == "sell":
+        if not text.isdigit():
+            await message.reply_text("Please enter the Stars quantity as a whole number, for example 100.")
+            return
+        quantity = int(text)
+        if quantity < 1 or quantity > 100000:
+            await message.reply_text("Please enter a quantity between 1 and 100,000 Stars.")
+            return
+        rate = get_sell_rate()
+        bonus_rate = BONUS if quantity >= BONUS_MIN else Decimal("0")
+        payout = (Decimal(quantity) * rate * (Decimal("1") + bonus_rate)).quantize(Decimal("0.01"), rounding="ROUND_HALF_UP")
+        ctx.user_data["sell_quantity"] = quantity
+        ctx.user_data["sell_amount"] = str(payout)
+        ctx.user_data["mode"] = "sell_payout_method"
+        await message.reply_text(
+            f"⭐ SELL STARS QUOTE\\n━━━━━━━━━━━━━━━━━━\\n\\n"
+            f"Stars to sell: {quantity:,}\\n"
+            f"Rate: ${rate} per Star\\n"
+            f"Bonus: {BONUS * 100}% " + ("(applied)\\n" if quantity >= BONUS_MIN else "(not applied)\\n") +
+            f"💵 Estimated payout: ${payout:.2f} USDT\\n\\n"
+            "Choose how you want to receive your payout:",
+            reply_markup=grid_keyboard([
+                [InlineKeyboardButton("💎 USDT on TON", callback_data="sellpay:usdt")],
+                [InlineKeyboardButton("🏦 Local Bank Transfer", callback_data="sellpay:bank")],
+                [InlineKeyboardButton("❌ Cancel", callback_data="back")]
+            ])
+        )
+        return
+
+    if mode == "sell_wallet":
+        wallet = text.strip()
+        is_friendly = bool(re.fullmatch(r"(?:EQ|UQ)[A-Za-z0-9_-]{46}", wallet))
+        is_raw = bool(re.fullmatch(r"-?\\d+:[0-9a-fA-F]{64}", wallet))
+        if not (is_friendly or is_raw):
+            await message.reply_text("That TON wallet address is not valid. Send your public Tonkeeper address (usually starts with EQ or UQ).")
+            return
+        quantity = ctx.user_data.get("sell_quantity")
+        amount = ctx.user_data.get("sell_amount")
+        if not quantity or not amount:
+            ctx.user_data.clear()
+            await message.reply_text("Your Sell Stars quote expired. Please start again from Sell Stars.")
+            return
+        details = f"Stars quantity: {quantity} | Payout method: USDT on TON | TON wallet: {wallet}"
+        oid = create_order(uid, "SELL_STARS", details, amount)
+        with connect() as db:
+            db.execute("UPDATE orders SET reference=? WHERE id=?", (f"PAYMENT:SELL_STARS:{int(quantity)}", oid))
+        ctx.user_data.clear()
+        await ctx.bot.send_invoice(
+            chat_id=uid, title=f"Sell {quantity} Telegram Stars",
+            description=f"Transfer {quantity} Telegram Stars to TON/GRAM Exchange. Estimated payout: ${Decimal(amount):.2f} USDT to your TON wallet.",
+            payload=f"tgstars:{oid}:{int(quantity)}", provider_token="", currency="XTR",
+            prices=[LabeledPrice(label=f"{quantity} Telegram Stars", amount=int(quantity))],
+            need_name=False, need_phone_number=False, need_email=False,
+            need_shipping_address=False, is_flexible=False
+        )
+        return
+
+    if mode == "sell_bank_country":
+        if not text or len(text) > 60:
+            await message.reply_text("Please enter a valid country name.")
+            return
+        ctx.user_data["sell_bank_country"] = text
+        ctx.user_data["mode"] = "sell_bank_details"
+        await message.reply_text("Now send your bank details in one message: bank name, account holder name, and account number. Do not send card PINs, passwords, or OTPs.")
+        return
+
+    if mode == "sell_bank_details":
+        if len(text) < 8 or len(text) > 300:
+            await message.reply_text("Please send complete bank details (maximum 300 characters).")
+            return
+        quantity = ctx.user_data.get("sell_quantity")
+        amount = ctx.user_data.get("sell_amount")
+        country = ctx.user_data.get("sell_bank_country")
+        if not quantity or not amount or not country:
+            ctx.user_data.clear()
+            await message.reply_text("Your Sell Stars quote expired. Please start again.")
+            return
+        details = f"Stars quantity: {quantity} | Payout method: Local bank transfer | Country: {country} | Bank details: {text}"
+        oid = create_order(uid, "SELL_STARS", details, amount)
+        with connect() as db:
+            db.execute("UPDATE orders SET reference=? WHERE id=?", (f"PAYMENT:SELL_STARS:{int(quantity)}", oid))
+        ctx.user_data.clear()
+        await ctx.bot.send_invoice(
+            chat_id=uid, title=f"Sell {quantity} Telegram Stars",
+            description=f"Transfer {quantity} Telegram Stars to TON/GRAM Exchange. Estimated bank payout: ${Decimal(amount):.2f} USDT equivalent.",
+            payload=f"tgstars:{oid}:{int(quantity)}", provider_token="", currency="XTR",
+            prices=[LabeledPrice(label=f"{quantity} Telegram Stars", amount=int(quantity))],
+            need_name=False, need_phone_number=False, need_email=False,
+            need_shipping_address=False, is_flexible=False
+        )
+        return
     if mode == "task_add_title":
         if not is_admin(uid):
             ctx.user_data.clear()
