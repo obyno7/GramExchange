@@ -1062,7 +1062,6 @@ def main_menu(user_id=None):
                 callback_data="referral"
             ),
             InlineKeyboardButton("🎮 Play Games", callback_data="games_home"),
-            InlineKeyboardButton("📋 Tasks", callback_data="tasks"),
             InlineKeyboardButton("💵 Task Rewards", callback_data="rewards_dashboard")
         ],
 
@@ -2477,27 +2476,49 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # TASKS
     # --------------------------------------
 
-    if data == "tasks":
+    if data in ("tasks", "rewards_dashboard"):
         with connect() as db:
-            task_rows = db.execute("SELECT id, title, link, chat_id FROM tasks ORDER BY id DESC").fetchall()
-        if not task_rows:
-            await safe_edit(query, "📋 COMMUNITY TASKS\n\nThere are no active join tasks right now. Please check again later.", back_menu())
-            return
+            row = db.execute("SELECT balance,earned_total FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
+            history = db.execute("SELECT id,amount,status FROM task_withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 5", (uid,)).fetchall()
+            task_rows = db.execute("SELECT id,title,link,chat_id FROM tasks ORDER BY id DESC").fetchall()
+            count = db.execute("SELECT COUNT(*) AS n FROM task_claims WHERE user_id=? AND status='COMPLETED'", (uid,)).fetchone()["n"]
+        balance = Decimal(row["balance"]) if row else Decimal("0.00")
+        earned = Decimal(row["earned_total"]) if row else Decimal("0.00")
+        msg = (
+            "💵 TASK REWARDS & AVAILABLE TASKS\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            f"💰 Available balance: ${balance:.2f} USDT\n"
+            f"🏆 Total earned: ${earned:.2f} USDT\n"
+            f"✅ Completed tasks: {count}\n"
+            "💸 Minimum withdrawal: $5.00 USDT\n\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "📋 AVAILABLE TASKS\n\n"
+            "Open each link and complete the task. Submit screenshot proof for review; Telegram membership tasks can be verified automatically.\n\n"
+        )
         task_buttons = []
-        task_text = "📋 COMMUNITY TASKS\n\nOpen the link, complete the task, then submit proof for admin review. Telegram community tasks can be verified automatically.\n\n"
-        for task in task_rows:
-            with connect() as db:
-                claim = db.execute("SELECT status FROM task_claims WHERE task_id=? AND user_id=?", (task["id"], uid)).fetchone()
-            status = (claim["status"] or "").upper() if claim else ""
-            label = "✅ Completed" if status == "COMPLETED" else ("⏳ Proof submitted — awaiting review" if status == "PENDING" else ("❌ Proof rejected — submit again" if status == "REJECTED" else "Not completed"))
-            task_text += f"🔹 {task['title']} — {label}\n\n"
-            task_buttons.append([InlineKeyboardButton(f"🔗 Open: {task['title'][:35]}", url=task["link"])])
-            if status not in ("COMPLETED", "PENDING"):
-                action = "📸 Submit proof" if not task["chat_id"] else "✅ Verify membership"
-                callback = f"task_submitproof:{task['id']}" if not task["chat_id"] else f"task_verify:{task['id']}"
-                task_buttons.append([InlineKeyboardButton(f"{action}: {task['title'][:28]}", callback_data=callback)])
-        task_buttons.append([InlineKeyboardButton("⬅️ Back to Menu", callback_data="back")])
-        await safe_edit(query, task_text, InlineKeyboardMarkup(task_buttons))
+        if task_rows:
+            for task in task_rows:
+                with connect() as db:
+                    claim = db.execute("SELECT status FROM task_claims WHERE task_id=? AND user_id=?", (task["id"], uid)).fetchone()
+                status = (claim["status"] or "").upper() if claim else ""
+                label = "✅ Completed" if status == "COMPLETED" else ("⏳ Awaiting admin review" if status == "PENDING" else ("❌ Rejected — submit again" if status == "REJECTED" else "Not completed"))
+                msg += f"🔹 {task['title']} — {label}\n\n"
+                task_buttons.append([InlineKeyboardButton(f"🔗 Open: {task['title'][:35]}", url=task["link"])])
+                if status not in ("COMPLETED", "PENDING"):
+                    action = "📸 Submit proof" if not task["chat_id"] else "✅ Verify membership"
+                    callback = f"task_submitproof:{task['id']}" if not task["chat_id"] else f"task_verify:{task['id']}"
+                    task_buttons.append([InlineKeyboardButton(f"{action}: {task['title'][:28]}", callback_data=callback)])
+        else:
+            msg += "No active tasks are available right now. Please check again later.\n\n"
+        if balance < Decimal("5.00"):
+            msg += f"\nYou need ${Decimal('5.00')-balance:.2f} more to request a withdrawal."
+        if history:
+            msg += "\n\n🧾 RECENT WITHDRAWALS\n" + "\n".join("#" + str(h["id"]) + " — $" + format(Decimal(h["amount"]), ".2f") + " — " + h["status"] for h in history)
+        if balance >= Decimal("5.00"):
+            task_buttons.append([InlineKeyboardButton("💸 Request Withdrawal", callback_data="task_withdraw_request")])
+        task_buttons.append([InlineKeyboardButton("🔄 Refresh Rewards", callback_data="rewards_dashboard")])
+        task_buttons.append([InlineKeyboardButton("⬅️ Main Menu", callback_data="back")])
+        await safe_edit(query, msg, InlineKeyboardMarkup(task_buttons))
         return
 
     # --------------------------------------
@@ -3021,25 +3042,6 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         await safe_answer(query, "Verified! $0.50 USDT added.")
         await safe_edit(query, "TASK COMPLETED. $0.50 USDT has been added to your task rewards balance.", InlineKeyboardMarkup([[InlineKeyboardButton("View Rewards", callback_data="rewards_dashboard")], [InlineKeyboardButton("Back to Tasks", callback_data="tasks")]]))
-        return
-
-    if data == "rewards_dashboard":
-        with connect() as db:
-            row = db.execute("SELECT balance,earned_total FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
-            count = db.execute("SELECT COUNT(*) AS n FROM task_claims WHERE user_id=?", (uid,)).fetchone()["n"]
-            history = db.execute("SELECT id,amount,status FROM task_withdrawals WHERE user_id=? ORDER BY id DESC LIMIT 5", (uid,)).fetchall()
-        balance = Decimal(row["balance"]) if row else Decimal("0.00")
-        earned = Decimal(row["earned_total"]) if row else Decimal("0.00")
-        msg = "💵 TASK REWARDS\n\nAvailable: $" + format(balance, ".2f") + " USDT\nTotal earned: $" + format(earned, ".2f") + " USDT\nCompleted joins: " + str(count) + "\nMinimum withdrawal: $5.00 USDT"
-        if balance < Decimal("5.00"):
-            msg += "\n\nYou need $" + format(Decimal("5.00")-balance, ".2f") + " more to withdraw."
-        if history:
-            msg += "\n\nRecent withdrawals:\n" + "\n".join("#" + str(h["id"]) + " — $" + format(Decimal(h["amount"]), ".2f") + " — " + h["status"] for h in history)
-        buttons = []
-        if balance >= Decimal("5.00"):
-            buttons.append([InlineKeyboardButton("💸 Request Withdrawal", callback_data="task_withdraw_request")])
-        buttons.extend([[InlineKeyboardButton("📋 View Tasks", callback_data="tasks")], [InlineKeyboardButton("⬅️ Main Menu", callback_data="back")]])
-        await safe_edit(query, msg, InlineKeyboardMarkup(buttons))
         return
 
     if data == "task_withdraw_request":
