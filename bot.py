@@ -3737,11 +3737,11 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data["sell_amount"] = str(payout)
         ctx.user_data["mode"] = "sell_payout_method"
         await message.reply_text(
-            f"⭐ SELL STARS QUOTE\\n━━━━━━━━━━━━━━━━━━\\n\\n"
-            f"Stars to sell: {quantity:,}\\n"
-            f"Rate: ${rate} per Star\\n"
-            f"Bonus: {BONUS * 100}% " + ("(applied)\\n" if quantity >= BONUS_MIN else "(not applied)\\n") +
-            f"💵 Estimated payout: ${payout:.2f} USDT\\n\\n"
+            f"⭐ SELL STARS QUOTE\n━━━━━━━━━━━━━━━━━━\n\n"
+            f"Stars to sell: {quantity:,}\n"
+            f"Rate: ${rate} per Star\n"
+            f"Bonus: {BONUS * 100}% " + ("(applied)\n" if quantity >= BONUS_MIN else "(not applied)\n") +
+            f"💵 Estimated payout: ${payout:.2f} USDT\n\n"
             "Choose how you want to receive your payout:",
             reply_markup=grid_keyboard([
                 [InlineKeyboardButton("💎 USDT on TON", callback_data="sellpay:usdt")],
@@ -3754,7 +3754,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if mode == "sell_wallet":
         wallet = text.strip()
         is_friendly = bool(re.fullmatch(r"(?:EQ|UQ)[A-Za-z0-9_-]{46}", wallet))
-        is_raw = bool(re.fullmatch(r"-?\\d+:[0-9a-fA-F]{64}", wallet))
+        is_raw = bool(re.fullmatch(r"-?\d+:[0-9a-fA-F]{64}", wallet))
         if not (is_friendly or is_raw):
             await message.reply_text("That TON wallet address is not valid. Send your public Tonkeeper address (usually starts with EQ or UQ).")
             return
