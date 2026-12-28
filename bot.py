@@ -1026,7 +1026,7 @@ def is_admin(uid):
 def main_menu(user_id=None):
 
     keyboard = [
-        [InlineKeyboardButton("💰 TASK REWARDS", callback_data="rewards_dashboard")],
+        [InlineKeyboardButton("🎮 GAME CENTRE", callback_data="games_home")],
         [InlineKeyboardButton("💱 BUY & SELL", callback_data="buy_sell_menu")],
         [InlineKeyboardButton("☰ MORE OPTIONS", callback_data="more_options")]
     ]
@@ -1672,7 +1672,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "⭐ 5 Game Points\n\n"
             "💵 $0.05 USDT\n\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
-            "📋 Complete tasks to earn additional USDT rewards. Open Tasks & Rewards to view tasks, submit proof and track approvals.\n\n"
+            "📋 TASK REWARDS are available right here. Open the task list to complete activities, submit proof and track your USDT rewards.\n\n"
             "💰 Withdrawals are processed manually.\n\n"
             "⚠️ Minimum withdrawal: $5 USDT.\n\n"
             "✅ All withdrawals are subject to admin approval.",
@@ -1681,8 +1681,8 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 [InlineKeyboardButton("🧠 Daily Quiz",callback_data="game_quiz")],
                 [InlineKeyboardButton("🎡 Spin for Points",callback_data="game_spin")],
                 [InlineKeyboardButton("🏆 Game Leaderboard",callback_data="game_leaderboard")],
-                [InlineKeyboardButton("📋 Complete Tasks & Earn",callback_data="rewards_dashboard")],
-                [InlineKeyboardButton("💵 Tasks Rewards & Withdrawals",callback_data="rewards_dashboard")],
+                [InlineKeyboardButton("📋 Task Rewards & Available Tasks",callback_data="rewards_dashboard")],
+                [InlineKeyboardButton("💵 My Task Balance & Withdrawals",callback_data="rewards_dashboard")],
                 [InlineKeyboardButton("⬅️ Main Menu",callback_data="back")]
             ]))
         return
