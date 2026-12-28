@@ -1898,7 +1898,12 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if reward > 0:
                 db.execute("INSERT OR IGNORE INTO task_rewards(user_id,balance,earned_total) VALUES(?,?,?)",(uid,"0.00","0.00"))
                 db.execute("UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+?),earned_total=printf('%.2f',CAST(earned_total AS REAL)+?) WHERE user_id=?",(str(reward),str(reward),uid))
-        await safe_edit(query,f"🎡 SPIN COMPLETE!\\n\\nYou won ${reward:.2f} USDT. Your reward has been added to your Task Rewards balance.",grid_keyboard([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")],[InlineKeyboardButton("💵 View Rewards",callback_data="rewards_dashboard")]]))
+        spin_message = f"🎡 SPIN COMPLETE!\\n\\nYou won ${reward:.2f} USDT."
+        if reward > 0:
+            spin_message += " Your reward has been added to your Task Rewards balance."
+        else:
+            spin_message += " No USDT was added this time. Try again tomorrow."
+        await safe_edit(query,spin_message,grid_keyboard([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")],[InlineKeyboardButton("💵 View Rewards",callback_data="rewards_dashboard")]]))
         return
 
     if data == "game_leaderboard":
@@ -3847,18 +3852,29 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         target = ctx.user_data.pop("game_number_target", None)
         ctx.user_data.pop("mode", None)
         won = target is not None and guess == target
+        now = datetime.utcnow().isoformat()
         with connect() as db:
             db.execute(
                 "INSERT OR IGNORE INTO game_profiles(user_id,points,games_played,updated) VALUES(?,0,0,?)",
-                (uid, datetime.utcnow().isoformat())
+                (uid, now)
             )
             db.execute(
-                "UPDATE game_profiles SET points=points+?,games_played=games_played+1,updated=? WHERE user_id=?",
-                (10 if won else 0, datetime.utcnow().isoformat(), uid)
+                "UPDATE game_profiles SET cash_earned=printf('%.2f',CAST(cash_earned AS REAL)+?),games_played=games_played+1,updated=? WHERE user_id=?",
+                ("0.10" if won else "0.00", now, uid)
             )
+            if won:
+                db.execute(
+                    "INSERT OR IGNORE INTO task_rewards(user_id,balance,earned_total) VALUES(?,?,?)",
+                    (uid, "0.00", "0.00")
+                )
+                db.execute(
+                    "UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+0.10),earned_total=printf('%.2f',CAST(earned_total AS REAL)+0.10) WHERE user_id=?",
+                    (uid,)
+                )
         await message.reply_text(
-            "🎉 Correct! You earned 10 points." if won else f"Not this time. The number was {target}. No points awarded.",
-            reply_markup=grid_keyboard([[InlineKeyboardButton("🎮 Game Centre", callback_data="games_home")]])
+            "🎉 Correct! You earned $0.10 USDT. It has been added to your Task Rewards balance."
+            if won else f"Not this time. The number was {target}. No reward this time.",
+            reply_markup=grid_keyboard([[InlineKeyboardButton("🎮 Game Centre", callback_data="games_home")],[InlineKeyboardButton("💵 View Rewards", callback_data="rewards_dashboard")]])
         )
         return
 
