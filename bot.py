@@ -1890,7 +1890,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         else:
             lines.append("No players yet. Be the first!")
 
-        await safe_edit(query, "\\n\\n".join(lines), InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre", callback_data="games_home")]]))
+        await safe_edit(query, "\n\n".join(lines), InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre", callback_data="games_home")]]))
         return
 
     if data == "admin_games":
