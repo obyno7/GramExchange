@@ -1860,11 +1860,22 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "game_leaderboard":
         with connect() as db:
-            rows = db.execute("SELECT points FROM game_profiles ORDER BY points DESC LIMIT 10").fetchall()
-        lines = ["🏆 GAME LEADERBOARD\\n", "Player usernames are hidden for privacy.\\n"]
-        if rows:
-            for i,row in enumerate(rows,1):
-                lines.append(f"{i}. Player {i} — ⭐ {row['points']} points")
+            all_rows = db.execute(
+                "SELECT g.user_id,g.points,u.username FROM game_profiles g LEFT JOIN users u ON u.id=g.user_id ORDER BY g.points DESC,g.user_id ASC"
+            ).fetchall()
+        lines = ["🏆 GAME LEADERBOARD\\n", "Other players' usernames are hidden. Only you can see your own username.\\n"]
+        if all_rows:
+            top_rows = all_rows[:10]
+            my_rank = next((i for i,row in enumerate(all_rows,1) if int(row["user_id"]) == int(uid)), None)
+            for i,row in enumerate(top_rows,1):
+                if int(row["user_id"]) == int(uid):
+                    name = "@" + row["username"] if row["username"] else "You"
+                else:
+                    name = f"Player {i}"
+                lines.append(f"{i}. {name} — ⭐ {row['points']} points")
+            if my_rank and my_rank > 10:
+                my_row = all_rows[my_rank-1]
+                lines.append(f"\\nYour position: #{my_rank} — ⭐ {my_row['points']} points")
         else:
             lines.append("No players yet. Be the first!")
         await safe_edit(query,"\\n".join(lines),InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
