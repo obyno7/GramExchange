@@ -2479,7 +2479,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "tasks":
         with connect() as db:
-            task_rows = db.execute("SELECT id, title, link FROM tasks ORDER BY id DESC").fetchall()
+            task_rows = db.execute("SELECT id, title, link, chat_id FROM tasks ORDER BY id DESC").fetchall()
         if not task_rows:
             await safe_edit(query, "📋 COMMUNITY TASKS\n\nThere are no active join tasks right now. Please check again later.", back_menu())
             return
