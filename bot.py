@@ -1038,14 +1038,14 @@ def is_admin(uid):
 def main_menu(user_id=None):
 
     keyboard = [
-        [InlineKeyboardButton("🎮 GAME CENTRE", callback_data="games_home")],
-        [InlineKeyboardButton("💱 BUY & SELL", callback_data="buy_sell_menu")],
-        [InlineKeyboardButton("☰ MORE OPTIONS", callback_data="more_options")]
+        [InlineKeyboardButton("🟢 🎮 GAME CENTRE", callback_data="games_home")],
+        [InlineKeyboardButton("🔵 💱 BUY & SELL", callback_data="buy_sell_menu")],
+        [InlineKeyboardButton("🟣 ☰ MORE OPTIONS", callback_data="more_options")]
     ]
 
     if user_id is not None and is_admin(user_id):
         keyboard.append([
-            InlineKeyboardButton("🔐 Admin Panel", callback_data="admin_panel")
+            InlineKeyboardButton("🟡 🔐 ADMIN PANEL", callback_data="admin_panel")
         ])
 
     return grid_keyboard(keyboard)
