@@ -1989,12 +1989,12 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # MAIN MENU
     # --------------------------------------
 
-    if data == "back":
+    if data in ("menu", "back"):
         ctx.user_data.clear()
         await safe_edit(
             query,
-            "🏠 TON/GRAM EXCHANGE\n\nChoose an option below:",
-            main_menu()
+            "🏠 TON/GRAM EXCHANGE\n━━━━━━━━━━━━━━━━━━\nChoose an option below:",
+            main_menu(uid)
         )
         return
 
