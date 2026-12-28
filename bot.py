@@ -1278,9 +1278,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     "UPDATE welcome_tokens SET used=1 WHERE token=? AND used=0",
                     (token,)
                 )
-                await update.message.reply_text(
-                    get_join_welcome_message()
-                )
+                await update.message.reply_text(get_join_welcome_message())
                 logging.info(
                     "Sent private join welcome through personal link: user_id=%s",
                     tg_user.id
@@ -1289,6 +1287,12 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 await update.message.reply_text(
                     "This welcome link is invalid, expired, or has already been used."
                 )
+            return
+
+    # The public Start button uses the deep-link parameter "launch".
+    # Treat it exactly like a normal /start and clear any stale input state.
+    if ctx.args and ctx.args[0] == "launch":
+        ctx.user_data.pop("mode", None)
 
     # REFERRAL SYSTEM
 
@@ -3201,15 +3205,35 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_answer(query, "Invalid request.", show_alert=True)
             return
         with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             w = db.execute("SELECT * FROM task_withdrawals WHERE id=?", (wid,)).fetchone()
             if not w or w["status"] != "PENDING":
+                db.rollback()
                 await safe_answer(query, "Already processed or not found.", show_alert=True)
                 return
             if action == "task_withdraw_paid":
-                db.execute("UPDATE task_withdrawals SET status='PAID',paid_at=? WHERE id=?", (datetime.utcnow().isoformat(),wid))
+                changed = db.execute(
+                    "UPDATE task_withdrawals SET status='PAID',paid_at=? WHERE id=? AND status='PENDING'",
+                    (datetime.utcnow().isoformat(), wid)
+                ).rowcount
             else:
-                db.execute("UPDATE task_withdrawals SET status='REJECTED' WHERE id=?", (wid,))
-                db.execute("UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+?) WHERE user_id=?", (w["amount"],w["user_id"]))
+                changed = db.execute(
+                    "UPDATE task_withdrawals SET status='REJECTED' WHERE id=? AND status='PENDING'",
+                    (wid,)
+                ).rowcount
+                if changed:
+                    # Restore the full USDT reward amount to the user's withdrawable task wallet.
+                    db.execute(
+                        "INSERT INTO task_rewards(user_id,balance,earned_total) VALUES(?,?, '0.00') "
+                        "ON CONFLICT(user_id) DO UPDATE SET "
+                        "balance=printf('%.2f',CAST(task_rewards.balance AS REAL)+CAST(excluded.balance AS REAL))",
+                        (w["user_id"], w["amount"])
+                    )
+            if not changed:
+                db.rollback()
+                await safe_answer(query, "This withdrawal was already processed.", show_alert=True)
+                return
+            db.commit()
         try:
             note = "Your TON payout was marked as sent by the admin." if action == "task_withdraw_paid" else "Your withdrawal was rejected and the amount was returned to your rewards balance."
             await ctx.bot.send_message(w["user_id"], "Task withdrawal #" + str(wid) + ": " + note)
