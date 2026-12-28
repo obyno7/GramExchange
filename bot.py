@@ -1182,7 +1182,7 @@ async def make_order(
 
 async def show_stars_menu_after_delay(bot, chat_id, message_id):
     """Change only the welcome text after 10 seconds; leave the existing buttons untouched."""
-    await asyncio.sleep(10)
+    await asyncio.sleep(5)
     try:
         welcome_user = get_user(chat_id)
         welcome_balance = Decimal(welcome_user["balance"]) if welcome_user else Decimal("0.00")
