@@ -1180,6 +1180,28 @@ async def make_order(
 
 # START COMMAND
 
+async def show_stars_menu_after_delay(bot, chat_id, message_id):
+    """Replace the full welcome screen with the compact Stars menu after 10 seconds."""
+    await asyncio.sleep(10)
+    try:
+        await bot.edit_message_text(
+            chat_id=chat_id,
+            message_id=message_id,
+            text=(
+                "⭐ TELEGRAM STARS EXCHANGE\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                "Buy or sell Telegram Stars.\n\n"
+                "👇 Choose an option:"
+            ),
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("⭐ BUY STARS", callback_data="buy_menu")],
+                [InlineKeyboardButton("⭐ SELL STARS", callback_data="sell_menu")]
+            ])
+        )
+    except Exception:
+        logging.exception("Could not switch welcome screen to the Stars menu")
+
+
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     tg_user = update.effective_user
@@ -1286,8 +1308,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     balance = Decimal(user["balance"])
 
-    await update.message.reply_text(
-
+    welcome_message = await update.message.reply_text(
         f"👋 WELCOME TO TON/GRAM EXCHANGE!\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "🎮 PLAY • 🏆 COMPETE • 💰 EARN\n\n"
@@ -1302,9 +1323,20 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         f"💰 YOUR USDT BALANCE: ${balance:.2f}\n\n"
         "🚀 Ready to get started?\n"
         "👇 Choose an option below!",
-
         reply_markup=main_menu(tg_user.id)
+    )
 
+    # Stop any previous welcome timer for this user, then switch this message
+    # to the compact Buy/Sell Stars menu after 10 seconds.
+    previous_task = ctx.user_data.pop("welcome_transition_task", None)
+    if previous_task and not previous_task.done():
+        previous_task.cancel()
+    ctx.user_data["welcome_transition_task"] = asyncio.create_task(
+        show_stars_menu_after_delay(
+            ctx.bot,
+            welcome_message.chat_id,
+            welcome_message.message_id
+        )
     )
 
 
@@ -1499,6 +1531,12 @@ async def safe_edit(query, text, reply_markup=None):
 
 
 async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    # Any button interaction means the user has moved on; don't let the
+    # delayed welcome transition overwrite the screen they selected.
+    pending_welcome_task = ctx.user_data.pop("welcome_transition_task", None)
+    if pending_welcome_task and not pending_welcome_task.done():
+        pending_welcome_task.cancel()
+
     query = update.callback_query
 
     uid = query.from_user.id
