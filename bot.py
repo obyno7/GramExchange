@@ -3159,7 +3159,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 leaderboard += (
                     f"\n{rank}. {username}\n"
                     f"   ✅ Tasks completed: {row['completed_tasks']}\n"
-                    f"   💵 Task rewards earned: $\{float(row['earned_total']):.2f} USDT"
+                    f"   💵 Task rewards earned: ${float(row['earned_total']):.2f} USDT"
                 )
         await safe_edit(
             query,
