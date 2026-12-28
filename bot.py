@@ -302,6 +302,10 @@ def init_db():
             approved INTEGER NOT NULL DEFAULT 0
         );
         """)
+        game_columns = {row["name"] for row in conn.execute("PRAGMA table_info(game_profiles)").fetchall()}
+        if "cash_earned" not in game_columns:
+            conn.execute("ALTER TABLE game_profiles ADD COLUMN cash_earned TEXT NOT NULL DEFAULT '0.00'")
+
         conn.execute(
             "INSERT OR IGNORE INTO sell_settings(setting, value) VALUES('join_welcome_message', ?)",
             (DEFAULT_JOIN_WELCOME,)
@@ -1741,27 +1745,28 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # GAME CENTRE
     if data == "games_home":
         with connect() as db:
-            row = db.execute("SELECT points,games_played FROM game_profiles WHERE user_id=?", (uid,)).fetchone()
+            row = db.execute("SELECT cash_earned,games_played FROM game_profiles WHERE user_id=?", (uid,)).fetchone()
             cash = db.execute("SELECT balance,earned_total FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
             task_count = db.execute("SELECT COUNT(*) AS n FROM tasks").fetchone()["n"]
             completed_tasks = db.execute("SELECT COUNT(*) AS n FROM task_claims WHERE user_id=? AND status='COMPLETED'", (uid,)).fetchone()["n"]
-        points = int(row["points"]) if row else 0
+        game_earned = Decimal(row["cash_earned"]) if row else Decimal("0.00")
         played = int(row["games_played"]) if row else 0
         cash_balance = Decimal(cash["balance"]) if cash else Decimal("0.00")
         task_earned = Decimal(cash["earned_total"]) if cash else Decimal("0.00")
         await safe_edit(query, "🎮 TON/GRAM GAME CENTRE\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
-            f"⭐ Game points: {points}\n\n"
+            f"💎 Earned from games: ${game_earned:.2f} USDT\n\n"
             f"🎯 Games played: {played}\n\n"
             f"💵 Withdrawable rewards: ${cash_balance:.2f} USDT\n"
             f"🏆 Total rewards earned: ${task_earned:.2f} USDT\n"
             f"📋 Available tasks: {task_count}\n"
             f"✅ Tasks completed: {completed_tasks}\n\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
-            "🎮 Play daily challenges and earn points!\n\n"
-            "🏆 A correct daily quiz answer earns:\n\n"
-            "⭐ 5 Game Points\n\n"
-            "💵 $0.05 USDT\n\n"
+            "🎮 Play daily challenges and earn USDT rewards!\n\n"
+            "🏆 Game rewards:\n"
+            "🎯 Lucky Number: $0.10 USDT for a correct guess.\n"
+            "🧠 Daily Quiz: $0.05 USDT for a correct answer.\n"
+            "🎡 Daily Spin: $0.00–$0.20 USDT.\n\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
             "📋 TASK REWARDS are available right here. Open the task list to complete activities, submit proof and track your USDT rewards.\n\n"
             "💰 Withdrawals are processed manually.\n\n"
@@ -1770,7 +1775,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             grid_keyboard([
                 [InlineKeyboardButton("🎯 Lucky Number",callback_data="game_number")],
                 [InlineKeyboardButton("🧠 Daily Quiz",callback_data="game_quiz")],
-                [InlineKeyboardButton("🎡 Spin for Points",callback_data="game_spin")],
+                [InlineKeyboardButton("🎡 Spin for USDT",callback_data="game_spin")],
                 [InlineKeyboardButton("🏆 Game Leaderboard",callback_data="game_leaderboard")],
                 [InlineKeyboardButton("📋 Task Rewards & Available Tasks",callback_data="rewards_dashboard")],
                 [InlineKeyboardButton("💵 My Task Balance & Withdrawals",callback_data="rewards_dashboard")],
@@ -1782,7 +1787,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         import random
         ctx.user_data["game_number_target"] = random.randint(1,5)
         ctx.user_data["mode"] = "game_number_guess"
-        await safe_edit(query,"🎯 LUCKY NUMBER\\n\\nGuess a number from 1 to 5. A correct guess earns 10 game points. This game awards points only.")
+        await safe_edit(query,"🎯 LUCKY NUMBER\\n\\nGuess a number from 1 to 5. A correct guess earns $0.10 USDT, added to your Task Rewards balance.")
         return
 
     if data == "game_quiz":
@@ -1801,7 +1806,6 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "Choose your answer below.\\n"
             "━━━━━━━━━━━━━━━━━━\\n"
             "🎁 REWARDS\\n"
-            "⭐ 5 Game Points\\n"
             "💵 $0.05 USDT\\n\\n"
             "⏳ One attempt per day.\\n"
             "⚠️ Your attempt is used as soon as you answer."
@@ -1835,7 +1839,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 )
                 if answer == "b":
                     db.execute(
-                        "UPDATE game_profiles SET points=points+5,games_played=games_played+1,updated=? WHERE user_id=?",
+                        "UPDATE game_profiles SET cash_earned=printf('%.2f',CAST(cash_earned AS REAL)+0.05),games_played=games_played+1,updated=? WHERE user_id=?",
                         (now, uid)
                     )
                     db.execute(
@@ -1860,7 +1864,6 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 "━━━━━━━━━━━━━━━━━━\\n"
                 "You got it right — TON is associated with Telegram.\\n\\n"
                 "🏆 REWARDS EARNED\\n"
-                "⭐ +5 Game Points\\n"
                 "💵 +$0.05 USDT\\n\\n"
                 "Your USDT reward has been added to your rewards balance. "
                 "Withdrawals start at $5 and are manually reviewed."
@@ -1887,18 +1890,22 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             if used:
                 await safe_answer(query, "Your daily spin has already been used.",show_alert=True)
                 return
-            reward = random.choice([0,5,10,15,20])
+            reward = Decimal(random.choice(["0.00","0.05","0.10","0.15","0.20"]))
+            now = datetime.utcnow().isoformat()
             db.execute("INSERT INTO game_daily(user_id,play_date,game) VALUES(?,?,?)",(uid,today,"spin"))
-            db.execute("INSERT OR IGNORE INTO game_profiles(user_id,points,games_played,updated) VALUES(?,0,0,?)",(uid,datetime.utcnow().isoformat()))
-            db.execute("UPDATE game_profiles SET points=points+?,games_played=games_played+1,updated=? WHERE user_id=?",(reward,datetime.utcnow().isoformat(),uid))
-        await safe_edit(query,f"🎡 SPIN COMPLETE!\\n\\nYou won ⭐ {reward} game points. Cash rewards are not awarded by the spin.",grid_keyboard([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
+            db.execute("INSERT OR IGNORE INTO game_profiles(user_id,points,games_played,updated) VALUES(?,0,0,?)",(uid,now))
+            db.execute("UPDATE game_profiles SET cash_earned=printf('%.2f',CAST(cash_earned AS REAL)+?),games_played=games_played+1,updated=? WHERE user_id=?",(str(reward),now,uid))
+            if reward > 0:
+                db.execute("INSERT OR IGNORE INTO task_rewards(user_id,balance,earned_total) VALUES(?,?,?)",(uid,"0.00","0.00"))
+                db.execute("UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+?),earned_total=printf('%.2f',CAST(earned_total AS REAL)+?) WHERE user_id=?",(str(reward),str(reward),uid))
+        await safe_edit(query,f"🎡 SPIN COMPLETE!\\n\\nYou won ${reward:.2f} USDT. Your reward has been added to your Task Rewards balance.",grid_keyboard([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")],[InlineKeyboardButton("💵 View Rewards",callback_data="rewards_dashboard")]]))
         return
 
     if data == "game_leaderboard":
         admin_view = is_admin(uid)
         with connect() as db:
             all_rows = db.execute(
-                "SELECT g.user_id,g.points,u.username FROM game_profiles g LEFT JOIN users u ON u.id=g.user_id ORDER BY g.points DESC,g.user_id ASC"
+                "SELECT g.user_id,g.cash_earned,u.username FROM game_profiles g LEFT JOIN users u ON u.id=g.user_id ORDER BY CAST(g.cash_earned AS REAL) DESC,g.user_id ASC"
             ).fetchall()
 
         lines = ["🏆 GAME LEADERBOARD"]
@@ -1918,11 +1925,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     name = "@" + row["username"] if row["username"] else "You"
                 else:
                     name = f"Player {rank}"
-                lines.append(f"{rank}. {name} — ⭐ {row['points']} points")
+                lines.append(f"{rank}. {name} — ${Decimal(row['cash_earned']):.2f} USDT")
 
             if not admin_view and my_rank and my_rank > 10:
                 my_row = all_rows[my_rank - 1]
-                lines.append(f"Your position: #{my_rank} — ⭐ {my_row['points']} points")
+                lines.append(f"Your position: #{my_rank} — ${Decimal(my_row['cash_earned']):.2f} USDT")
         else:
             lines.append("No players yet. Be the first!")
 
@@ -1935,15 +1942,15 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         with connect() as db:
             players=db.execute("SELECT COUNT(*) FROM game_profiles").fetchone()[0]
-            points=db.execute("SELECT COALESCE(SUM(points),0) FROM game_profiles").fetchone()[0]
+            game_paid=db.execute("SELECT COALESCE(SUM(CAST(cash_earned AS REAL)),0) FROM game_profiles").fetchone()[0]
             plays=db.execute("SELECT COALESCE(SUM(games_played),0) FROM game_profiles").fetchone()[0]
             cash=db.execute("SELECT COALESCE(SUM(CAST(balance AS REAL)),0) FROM task_rewards").fetchone()[0]
             pending=db.execute("SELECT COUNT(*) FROM task_withdrawals WHERE status='PENDING'").fetchone()[0]
         await safe_edit(query,"🎮 GAME CENTRE ADMIN\\n\\n"
-            f"👥 Players: {players}\\n⭐ Outstanding points: {points}\\n🎯 Games played: {plays}\\n"
+            f"👥 Players: {players}\\n💎 Total game rewards earned: ${game_paid:.2f} USDT\\n🎯 Games played: {plays}\\n"
             f"💵 Combined task/game reward balances: ${cash:.2f} USDT\\n⏳ Pending withdrawals: {pending}\\n\\n"
-            "Daily quiz reward: $0.05 USDT once per player per day. Spin and Lucky Number award points only. "
-            "Cash withdrawals are manual and must be funded and approved by an admin.",
+            "Lucky Number pays $0.10 USDT for a correct guess. Daily Quiz pays $0.05 USDT for a correct answer. "
+            "Daily Spin pays $0.00, $0.05, $0.10, $0.15 or $0.20 USDT. All game rewards go to Task Rewards; withdrawals are manual and admin-approved.",
             grid_keyboard([[InlineKeyboardButton("💸 Review Withdrawals",callback_data="admin_task_withdrawals")],[InlineKeyboardButton("🔄 Refresh",callback_data="admin_games")],[InlineKeyboardButton("⬅️ Admin Panel",callback_data="admin_home")]]))
         return
 
