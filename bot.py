@@ -1181,36 +1181,16 @@ async def make_order(
 # START COMMAND
 
 async def show_stars_menu_after_delay(bot, chat_id, message_id):
-    """Replace the full welcome screen with the compact Stars menu after 10 seconds."""
+    """Show the standard four-button main menu after the welcome screen has been visible for 10 seconds."""
     await asyncio.sleep(10)
     try:
-        welcome_user = get_user(chat_id)
-        welcome_balance = Decimal(welcome_user["balance"]) if welcome_user else Decimal("0.00")
-        await bot.edit_message_text(
+        await bot.edit_message_reply_markup(
             chat_id=chat_id,
             message_id=message_id,
-            text=(
-                "👋 Welcome to Ton/Gram Exchange!\n"
-                "\n"
-                "⭐ Sell Stars\n"
-                "⭐ Buy Stars\n"
-                "💎 Premium\n"
-                "🛡️ Escrow\n"
-                "\n"
-                f"Rate: ${get_sell_rate()} per Star\n"
-                f"Your USDT Balance: ${welcome_balance:.2f}\n"
-                "\n"
-                "👇 Choose an option:"
-            ),
-            reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("⭐ Sell Stars", callback_data="sell_menu")],
-                [InlineKeyboardButton("⭐ Buy Stars", callback_data="buy_menu")],
-                [InlineKeyboardButton("💎 Premium", callback_data="premium_menu")],
-                [InlineKeyboardButton("🛡️ Escrow", callback_data="escrow")]
-            ])
+            reply_markup=main_menu(chat_id)
         )
     except Exception:
-        logging.exception("Could not switch welcome screen to the Stars menu")
+        logging.exception("Could not show the main menu after the welcome delay")
 
 
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
@@ -1331,8 +1311,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         "━━━━━━━━━━━━━━━━━━\n"
         f"💰 YOUR USDT BALANCE: ${balance:.2f}\n\n"
         "🚀 Ready to get started?\n"
-        "👇 Choose an option below!",
-        reply_markup=main_menu(tg_user.id)
+        "👇 Choose an option below!"
     )
 
     # Stop any previous welcome timer for this user, then switch this message
