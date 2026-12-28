@@ -1188,14 +1188,23 @@ async def show_stars_menu_after_delay(bot, chat_id, message_id):
             chat_id=chat_id,
             message_id=message_id,
             text=(
-                "⭐ TELEGRAM STARS EXCHANGE\n"
-                "━━━━━━━━━━━━━━━━━━\n"
-                "Buy or sell Telegram Stars.\n\n"
+                "👋 Welcome to Ton/Gram Exchange!\n"
+                "\n"
+                "⭐ Sell Stars\n"
+                "⭐ Buy Stars\n"
+                "💎 Premium\n"
+                "🛡️ Escrow\n"
+                "\n"
+                f"Rate: ${get_sell_rate()} per Star\n"
+                f"Your USDT Balance: ${Decimal((get_user(chat_id) or {}).get('balance', '0.00')):.2f}\n"
+                "\n"
                 "👇 Choose an option:"
             ),
             reply_markup=InlineKeyboardMarkup([
-                [InlineKeyboardButton("⭐ BUY STARS", callback_data="buy_menu")],
-                [InlineKeyboardButton("⭐ SELL STARS", callback_data="sell_menu")]
+                [InlineKeyboardButton("⭐ Sell Stars", callback_data="sell_menu")],
+                [InlineKeyboardButton("⭐ Buy Stars", callback_data="buy_menu")],
+                [InlineKeyboardButton("💎 Premium", callback_data="premium_menu")],
+                [InlineKeyboardButton("🛡️ Escrow", callback_data="escrow")]
             ])
         )
     except Exception:
@@ -2194,6 +2203,24 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # --------------------------------------
     # BUY STARS
     # --------------------------------------
+
+    if data == "premium_menu":
+        package_lines = "\\n".join(
+            f"💎 {name} — ${price:.2f} USDT"
+            for name, price in PREMIUM_PACKAGES.items()
+        )
+        await safe_edit(
+            query,
+            "💎 TELEGRAM PREMIUM\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            f"{package_lines}\\n\\n"
+            "To order Premium, contact our customer support team.",
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("💬 Contact Support", url=f"https://t.me/{SUPPORT.lstrip('@')}")],
+                [InlineKeyboardButton("⬅️ Back", callback_data="menu")]
+            ])
+        )
+        return
 
     if data == "buy_menu":
         buttons = []
