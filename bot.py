@@ -2040,9 +2040,24 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await query.message.delete()
         except Exception:
             logging.warning("Could not delete the previous menu message for user %s", uid)
+        user = get_user(uid)
+        balance = Decimal(user["balance"]) if user else Decimal("0.00")
         await ctx.bot.send_message(
             chat_id=query.message.chat_id,
-            text="🏠 TON/GRAM EXCHANGE\n━━━━━━━━━━━━━━━━━━\nChoose an option below:",
+            text=(
+                "👋 WELCOME TO TON/GRAM EXCHANGE!\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                "🎮 PLAY • 🏆 COMPETE • 💰 EARN\n\n"
+                "🔥 Your earning journey starts here!\n\n"
+                "🎮 GAME CENTRE\n"
+                "Play games, complete tasks, earn points and track your rewards.\n\n"
+                "💱 BUY & SELL\n"
+                f"Buy or sell Telegram Stars at ${get_sell_rate()} per Star.\n\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                f"💰 YOUR USDT BALANCE: ${balance:.2f}\n\n"
+                "🚀 Ready to get started?\n"
+                "👇 Choose an option below!"
+            ),
             reply_markup=main_menu(uid)
         )
         return
