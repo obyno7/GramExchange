@@ -3226,8 +3226,12 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         task_buttons = []
         if task_rows:
             for task in task_rows:
-                task_text += f"#{task['id']} — {task['title']}\n{task['link']}\n\n"
-                task_buttons.append([InlineKeyboardButton(f"🗑️ Remove: {task['title'][:30]}", callback_data=f"task_delete:{task['id']}")])
+                task_text += f"#{task['id']} — {task['title']}\n{task['link']}\n"
+                if task['link'] == "https://openxtoys.com/affiliate/click?ref=OX8C73FDB344":
+                    task_text += "🔒 Permanent task — cannot be removed.\n\n"
+                else:
+                    task_text += "\n"
+                    task_buttons.append([InlineKeyboardButton(f"🗑️ Remove: {task['title'][:30]}", callback_data=f"task_delete:{task['id']}")])
         else:
             task_text += "No tasks have been added yet.\n\n"
         task_buttons.extend([
@@ -3306,6 +3310,10 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_answer(query, "Invalid task.", show_alert=True)
             return
         with connect() as db:
+            protected_task = db.execute("SELECT link FROM tasks WHERE id=?", (task_id,)).fetchone()
+            if protected_task and protected_task["link"] == "https://openxtoys.com/affiliate/click?ref=OX8C73FDB344":
+                await safe_answer(query, "This OpenXtoys task is permanent and cannot be removed.", show_alert=True)
+                return
             db.execute("DELETE FROM tasks WHERE id=?", (task_id,))
         await safe_answer(query, "Task removed.")
         with connect() as db:
@@ -3314,8 +3322,12 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         task_buttons = []
         if task_rows:
             for task in task_rows:
-                task_text += f"#{task['id']} — {task['title']}\n{task['link']}\n\n"
-                task_buttons.append([InlineKeyboardButton(f"🗑️ Remove: {task['title'][:30]}", callback_data=f"task_delete:{task['id']}")])
+                task_text += f"#{task['id']} — {task['title']}\n{task['link']}\n"
+                if task['link'] == "https://openxtoys.com/affiliate/click?ref=OX8C73FDB344":
+                    task_text += "🔒 Permanent task — cannot be removed.\n\n"
+                else:
+                    task_text += "\n"
+                    task_buttons.append([InlineKeyboardButton(f"🗑️ Remove: {task['title'][:30]}", callback_data=f"task_delete:{task['id']}")])
         else:
             task_text += "No tasks have been added yet.\n\n"
         task_buttons.extend([[InlineKeyboardButton("➕ Add Join Task", callback_data="task_add")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]])
