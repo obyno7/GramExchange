@@ -1201,7 +1201,8 @@ async def show_stars_menu_after_delay(bot, chat_id, message_id):
                 f"Your USDT Balance: ${welcome_balance:.2f}\n"
                 "\n"
                 "👇 Choose an option:"
-            )
+            ),
+            reply_markup=main_menu(chat_id)
         )
     except Exception:
         logging.exception("Could not update the welcome text after 10 seconds")
