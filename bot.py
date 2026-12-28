@@ -1315,18 +1315,14 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     balance = Decimal(user["balance"])
 
     welcome_message = await update.message.reply_text(
-        f"👋 WELCOME TO TON/GRAM EXCHANGE!\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "🎮 PLAY • 🏆 COMPETE • 💰 EARN\n\n"
-        "🔥 Your earning journey starts here!\n\n"
-        "🎮 GAME CENTRE\n"
-        "Play games, complete tasks, earn points and track your rewards.\n\n"
-        "💱 BUY & SELL\n"
-        f"Buy or sell Telegram Stars at ${get_sell_rate()} per Star.\n\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        f"💰 YOUR USDT BALANCE: ${balance:.2f}\n\n"
-        "🚀 Ready to get started?\n"
-        "👇 Choose an option below!",
+        "👋 Welcome to Ton/Gram Exchange!\n\n"
+        "⭐ Sell Stars\n"
+        "⭐ Buy Stars\n"
+        "💎 Premium\n"
+        "🛡️ Escrow\n\n"
+        f"Rate: ${get_sell_rate()} per Star\n"
+        f"Your USDT Balance: ${balance:.2f}\n\n"
+        "👇 Choose an option:",
         reply_markup=main_menu(tg_user.id)
     )
 
@@ -2045,18 +2041,14 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await ctx.bot.send_message(
             chat_id=query.message.chat_id,
             text=(
-                "👋 WELCOME TO TON/GRAM EXCHANGE!\n"
-                "━━━━━━━━━━━━━━━━━━\n"
-                "🎮 PLAY • 🏆 COMPETE • 💰 EARN\n\n"
-                "🔥 Your earning journey starts here!\n\n"
-                "🎮 GAME CENTRE\n"
-                "Play games, complete tasks, earn points and track your rewards.\n\n"
-                "💱 BUY & SELL\n"
-                f"Buy or sell Telegram Stars at ${get_sell_rate()} per Star.\n\n"
-                "━━━━━━━━━━━━━━━━━━\n"
-                f"💰 YOUR USDT BALANCE: ${balance:.2f}\n\n"
-                "🚀 Ready to get started?\n"
-                "👇 Choose an option below!"
+                "👋 Welcome to Ton/Gram Exchange!\n\n"
+                "⭐ Sell Stars\n"
+                "⭐ Buy Stars\n"
+                "💎 Premium\n"
+                "🛡️ Escrow\n\n"
+                f"Rate: ${get_sell_rate()} per Star\n"
+                f"Your USDT Balance: ${balance:.2f}\n\n"
+                "👇 Choose an option:"
             ),
             reply_markup=main_menu(uid)
         )
