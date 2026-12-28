@@ -1706,21 +1706,28 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if data == "games_home":
         with connect() as db:
             row = db.execute("SELECT points,games_played FROM game_profiles WHERE user_id=?", (uid,)).fetchone()
-            cash = db.execute("SELECT balance FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
+            cash = db.execute("SELECT balance,earned_total FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
+            task_count = db.execute("SELECT COUNT(*) AS n FROM tasks").fetchone()["n"]
+            completed_tasks = db.execute("SELECT COUNT(*) AS n FROM task_claims WHERE user_id=? AND status='COMPLETED'", (uid,)).fetchone()["n"]
         points = int(row["points"]) if row else 0
         played = int(row["games_played"]) if row else 0
         cash_balance = Decimal(cash["balance"]) if cash else Decimal("0.00")
+        task_earned = Decimal(cash["earned_total"]) if cash else Decimal("0.00")
         await safe_edit(query, "🎮 TON/GRAM GAME CENTRE\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
             f"⭐ Game points: {points}\n\n"
             f"🎯 Games played: {played}\n\n"
-            f"💵 Withdrawable rewards: ${cash_balance:.2f} USDT\n\n"
+            f"💵 Withdrawable rewards: ${cash_balance:.2f} USDT\n"
+            f"🏆 Total rewards earned: ${task_earned:.2f} USDT\n"
+            f"📋 Available tasks: {task_count}\n"
+            f"✅ Tasks completed: {completed_tasks}\n\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
             "🎮 Play daily challenges and earn points!\n\n"
             "🏆 A correct daily quiz answer earns:\n\n"
             "⭐ 5 Game Points\n\n"
             "💵 $0.05 USDT\n\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
+            "📋 Complete tasks to earn additional USDT rewards. Open Tasks & Rewards to view tasks, submit proof and track approvals.\n\n"
             "💰 Withdrawals are processed manually.\n\n"
             "⚠️ Minimum withdrawal: $5 USDT.\n\n"
             "✅ All withdrawals are subject to admin approval.",
@@ -1729,7 +1736,8 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 [InlineKeyboardButton("🧠 Daily Quiz",callback_data="game_quiz")],
                 [InlineKeyboardButton("🎡 Spin for Points",callback_data="game_spin")],
                 [InlineKeyboardButton("🏆 Game Leaderboard",callback_data="game_leaderboard")],
-                [InlineKeyboardButton("💵 Rewards & Withdrawals",callback_data="rewards_dashboard")],
+                [InlineKeyboardButton("📋 Complete Tasks & Earn",callback_data="rewards_dashboard")],
+                [InlineKeyboardButton("💵 Tasks Rewards & Withdrawals",callback_data="rewards_dashboard")],
                 [InlineKeyboardButton("⬅️ Main Menu",callback_data="back")]
             ]))
         return
