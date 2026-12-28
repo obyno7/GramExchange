@@ -499,8 +499,21 @@ def init_db():
         task_columns = [row["name"] for row in conn.execute("PRAGMA table_info(tasks)").fetchall()]
         if "chat_id" not in task_columns:
             conn.execute("ALTER TABLE tasks ADD COLUMN chat_id INTEGER")
+        claim_columns = [row["name"] for row in conn.execute("PRAGMA table_info(task_claims)").fetchall()]
+        if "proof" not in claim_columns:
+            conn.execute("ALTER TABLE task_claims ADD COLUMN proof TEXT NOT NULL DEFAULT ''")
         conn.execute("INSERT OR IGNORE INTO tasks(id,title,link,created,chat_id) VALUES(1,?,?,?,?)", ("Join TON Community", "https://t.me/+Qt3rBcjY358zNzM0", datetime.utcnow().isoformat(), -1004386241997))
         conn.execute("INSERT OR IGNORE INTO tasks(id,title,link,created,chat_id) VALUES(2,?,?,?,?)", ("Join Updates Channel", "https://t.me/+f2hvfkO2bAYwYWRk", datetime.utcnow().isoformat(), -1003805174638))
+        social_tasks = [
+            ("Subscribe to itz OBYNO on YouTube", "https://www.youtube.com/@itzobyno7"),
+            ("Follow itz OBYNO on TikTok", "https://www.tiktok.com/@itzobyno7"),
+            ("Follow itz OBYNO on Spotify", "https://open.spotify.com/artist/6hklJ6osnJ7Ez7bDeKi0gl?si=qezr3L7ETDS3nlDfp6eRvw&utm_source=copy-link"),
+        ]
+        for task_title, task_link in social_tasks:
+            conn.execute(
+                "INSERT INTO tasks(title,link,created,chat_id) SELECT ?,?,?,NULL WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE link=?)",
+                (task_title, task_link, datetime.utcnow().isoformat(), task_link)
+            )
         # Track first registration and latest activity for monthly user analytics.
         user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()}
         if "created_at" not in user_columns:
@@ -2471,14 +2484,18 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_edit(query, "📋 COMMUNITY TASKS\n\nThere are no active join tasks right now. Please check again later.", back_menu())
             return
         task_buttons = []
-        task_text = "📋 COMMUNITY JOIN TASKS\n\nJoin a community, then return here and press Verify.\n\n"
+        task_text = "📋 COMMUNITY TASKS\n\nOpen the link, complete the task, then submit proof for admin review. Telegram community tasks can be verified automatically.\n\n"
         for task in task_rows:
             with connect() as db:
                 claim = db.execute("SELECT status FROM task_claims WHERE task_id=? AND user_id=?", (task["id"], uid)).fetchone()
-            task_text += f"🔹 {task['title']} — {'✅ Completed' if claim else 'Not completed'}\n\n"
-            task_buttons.append([InlineKeyboardButton(f"🔗 Join: {task['title'][:35]}", url=task["link"])])
-            if not claim:
-                task_buttons.append([InlineKeyboardButton(f"✅ Verify: {task['title'][:32]}", callback_data=f"task_verify:{task['id']}")])
+            status = (claim["status"] or "").upper() if claim else ""
+            label = "✅ Completed" if status == "COMPLETED" else ("⏳ Proof submitted — awaiting review" if status == "PENDING" else ("❌ Proof rejected — submit again" if status == "REJECTED" else "Not completed"))
+            task_text += f"🔹 {task['title']} — {label}\n\n"
+            task_buttons.append([InlineKeyboardButton(f"🔗 Open: {task['title'][:35]}", url=task["link"])])
+            if status not in ("COMPLETED", "PENDING"):
+                action = "📸 Submit proof" if not task["chat_id"] else "✅ Verify membership"
+                callback = f"task_submitproof:{task['id']}" if not task["chat_id"] else f"task_verify:{task['id']}"
+                task_buttons.append([InlineKeyboardButton(f"{action}: {task['title'][:28]}", callback_data=callback)])
         task_buttons.append([InlineKeyboardButton("⬅️ Back to Menu", callback_data="back")])
         await safe_edit(query, task_text, InlineKeyboardMarkup(task_buttons))
         return
@@ -2896,6 +2913,76 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             )
         return
 
+    if data.startswith("task_submitproof:"):
+        try:
+            task_id = int(data.split(":", 1)[1])
+        except ValueError:
+            await safe_answer(query, "Invalid task.", show_alert=True)
+            return
+        with connect() as db:
+            task = db.execute("SELECT id,title,chat_id FROM tasks WHERE id=?", (task_id,)).fetchone()
+            claim = db.execute("SELECT status FROM task_claims WHERE task_id=? AND user_id=?", (task_id, uid)).fetchone()
+        if not task:
+            await safe_answer(query, "Task not found.", show_alert=True)
+            return
+        if task["chat_id"]:
+            await safe_answer(query, "Use membership verification for this Telegram task.", show_alert=True)
+            return
+        if claim and claim["status"] == "COMPLETED":
+            await safe_answer(query, "This task is already completed.", show_alert=True)
+            return
+        if claim and claim["status"] == "PENDING":
+            await safe_answer(query, "Your proof is already awaiting admin review.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "task_proof"
+        ctx.user_data["task_proof_id"] = task_id
+        await safe_edit(query, f"📸 SUBMIT TASK PROOF\n\nTask: {task['title']}\n\nSend a screenshot showing that you completed this task. Your proof will be reviewed by an admin before the $0.50 USDT reward is credited.")
+        return
+
+    if data.startswith("task_proof_approve:") or data.startswith("task_proof_reject:"):
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        action, raw_id = data.split(":", 1)
+        try:
+            claim_id = int(raw_id)
+        except ValueError:
+            await safe_answer(query, "Invalid proof request.", show_alert=True)
+            return
+        with connect() as db:
+            row = db.execute(
+                "SELECT tc.id,tc.task_id,tc.user_id,tc.status,t.title FROM task_claims tc JOIN tasks t ON t.id=tc.task_id WHERE tc.id=?",
+                (claim_id,)
+            ).fetchone()
+            if not row or row["status"] != "PENDING":
+                await safe_answer(query, "This proof has already been reviewed.", show_alert=True)
+                return
+            if action == "task_proof_approve":
+                cur = db.execute("UPDATE task_claims SET status='COMPLETED' WHERE id=? AND status='PENDING'", (claim_id,))
+                if cur.rowcount:
+                    db.execute("INSERT OR IGNORE INTO task_rewards(user_id,balance,earned_total) VALUES(?,?,?)", (row["user_id"],"0.00","0.00"))
+                    db.execute("UPDATE task_rewards SET balance=printf('%.2f',CAST(balance AS REAL)+0.50), earned_total=printf('%.2f',CAST(earned_total AS REAL)+0.50) WHERE user_id=?", (row["user_id"],))
+            else:
+                cur = db.execute("UPDATE task_claims SET status='REJECTED' WHERE id=? AND status='PENDING'", (claim_id,))
+        if not cur.rowcount:
+            await safe_answer(query, "This proof has already been reviewed.", show_alert=True)
+            return
+        if action == "task_proof_approve":
+            try:
+                await ctx.bot.send_message(row["user_id"], f"✅ Your proof for “{row['title']}” was approved. $0.50 USDT has been added to your task rewards balance.")
+            except Exception:
+                logging.warning("Could not notify user %s about approved task proof", row["user_id"])
+            await safe_answer(query, "Proof approved. $0.50 credited.")
+            await safe_edit(query, f"✅ PROOF APPROVED\n\nUser ID: {row['user_id']}\nTask: {row['title']}\nReward: $0.50 USDT")
+        else:
+            try:
+                await ctx.bot.send_message(row["user_id"], f"❌ Your proof for “{row['title']}” was rejected. Please open Community Tasks and submit a clearer screenshot.")
+            except Exception:
+                logging.warning("Could not notify user %s about rejected task proof", row["user_id"])
+            await safe_answer(query, "Proof rejected.")
+            await safe_edit(query, f"❌ PROOF REJECTED\n\nUser ID: {row['user_id']}\nTask: {row['title']}")
+        return
+
     if data.startswith("task_verify:"):
         try:
             task_id = int(data.split(":", 1)[1])
@@ -2909,10 +2996,10 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_answer(query, "Task not found.", show_alert=True)
             return
         if existing:
-            await safe_answer(query, "You have already earned this task reward.", show_alert=True)
+            await safe_answer(query, "You have already submitted this task.", show_alert=True)
             return
         if not task["chat_id"]:
-            await safe_answer(query, "Task channel ID is missing. Contact an admin.", show_alert=True)
+            await safe_answer(query, "Please submit proof using the Submit proof button.", show_alert=True)
             return
         try:
             member = await ctx.bot.get_chat_member(int(task["chat_id"]), uid)
@@ -3310,6 +3397,93 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     ensure_user(user)
 
     mode = ctx.user_data.get("mode")
+
+    if mode == "task_add_title":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        if not text or len(text) > 100:
+            await message.reply_text("Please send a task title between 1 and 100 characters.")
+            return
+        ctx.user_data["task_add_title"] = text
+        ctx.user_data["mode"] = "task_add_link"
+        await message.reply_text("Now send the task URL (must begin with https:// or http://).")
+        return
+
+    if mode == "task_add_link":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        title = ctx.user_data.get("task_add_title")
+        parsed = urllib.parse.urlparse(text)
+        if not title:
+            ctx.user_data.clear()
+            await message.reply_text("Task setup expired. Start again from Manage Tasks.")
+            return
+        if parsed.scheme not in ("https", "http") or not parsed.netloc:
+            await message.reply_text("That link is not valid. Send a full https:// or http:// URL.")
+            return
+        with connect() as db:
+            db.execute(
+                "INSERT INTO tasks(title,link,created,chat_id) VALUES(?,?,?,NULL)",
+                (title, text, datetime.utcnow().isoformat())
+            )
+        ctx.user_data.pop("mode", None)
+        ctx.user_data.pop("task_add_title", None)
+        await message.reply_text(
+            f"✅ Task added: {title}\n\nUsers will submit screenshot proof for admin review.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")]])
+        )
+        return
+
+    if mode == "task_proof":
+        task_id = ctx.user_data.get("task_proof_id")
+        if not task_id:
+            ctx.user_data.pop("mode", None)
+            await message.reply_text("Your proof submission expired. Open Community Tasks and try again.")
+            return
+        if not message.photo:
+            await message.reply_text("Please send a screenshot/photo as proof. Text alone is not accepted.")
+            return
+        with connect() as db:
+            task = db.execute("SELECT id,title FROM tasks WHERE id=?", (task_id,)).fetchone()
+            existing = db.execute("SELECT id,status FROM task_claims WHERE task_id=? AND user_id=?", (task_id,uid)).fetchone()
+            if not task:
+                ctx.user_data.pop("mode", None)
+                ctx.user_data.pop("task_proof_id", None)
+                await message.reply_text("This task is no longer available.")
+                return
+            if existing and existing["status"] == "COMPLETED":
+                ctx.user_data.pop("mode", None)
+                ctx.user_data.pop("task_proof_id", None)
+                await message.reply_text("This task has already been completed.")
+                return
+            cur = db.execute(
+                "INSERT INTO task_claims(task_id,user_id,status,created,proof) VALUES(?,?, 'PENDING',?,?) "
+                "ON CONFLICT(task_id,user_id) DO UPDATE SET status='PENDING',created=excluded.created,proof=excluded.proof",
+                (task_id,uid,datetime.utcnow().isoformat(),message.photo[-1].file_id)
+            )
+            claim_id = db.execute("SELECT id FROM task_claims WHERE task_id=? AND user_id=?", (task_id,uid)).fetchone()["id"]
+        ctx.user_data.pop("mode", None)
+        ctx.user_data.pop("task_proof_id", None)
+        user_label = ("@" + user.username) if user.username else (user.full_name or str(uid))
+        for admin_id in ADMIN_IDS:
+            try:
+                await ctx.bot.send_photo(
+                    chat_id=admin_id,
+                    photo=message.photo[-1].file_id,
+                    caption=f"📸 TASK PROOF SUBMITTED\n\nTask: {task['title']}\nUser: {user_label}\nUser ID: {uid}\nClaim ID: {claim_id}",
+                    reply_markup=InlineKeyboardMarkup([[
+                        InlineKeyboardButton("✅ Approve ($0.50)", callback_data=f"task_proof_approve:{claim_id}"),
+                        InlineKeyboardButton("❌ Reject", callback_data=f"task_proof_reject:{claim_id}")
+                    ]])
+                )
+            except Exception:
+                logging.exception("Could not send task proof to admin %s", admin_id)
+        await message.reply_text("✅ Proof submitted successfully. An admin will review it. The $0.50 USDT reward is credited only after approval.")
+        return
 
     if mode == "game_number_guess":
         try:
