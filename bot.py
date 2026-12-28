@@ -3389,10 +3389,10 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     message = update.effective_message
     # Channel posts and some service messages have no effective_user.
-    if user is None or message is None or not message.text:
+    if user is None or message is None or (not message.text and not message.photo):
         return
     uid = user.id
-    text = message.text.strip()
+    text = message.text.strip() if message.text else ""
 
     ensure_user(user)
 
@@ -3974,7 +3974,7 @@ def main():
 
     app.add_handler(
         MessageHandler(
-            filters.TEXT & ~filters.COMMAND,
+            (filters.TEXT | filters.PHOTO) & ~filters.COMMAND,
             text_handler
         )
     )
