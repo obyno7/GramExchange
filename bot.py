@@ -3200,6 +3200,22 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if balance < Decimal("5.00"):
             await safe_answer(query, "Minimum withdrawal is $5.00 USDT.", show_alert=True)
             return
+        if not has_active_premium(uid):
+            await safe_edit(
+                query,
+                "🛡️ HUMAN VERIFICATION — PREMIUM REQUIRED\\n"
+                "━━━━━━━━━━━━━━━━━━\\n\\n"
+                "Activate Premium before requesting a withdrawal. This paid step helps deter automated accounts, but cannot guarantee that every account is human.\\n\\n"
+                "💎 12 months Premium\\n"
+                "⭐ 300 Telegram Stars OR the TON equivalent at the live rate.\\n\\n"
+                "Your earned rewards stay safely in your balance. No task earnings are deducted for Premium.",
+                grid_keyboard([
+                    [InlineKeyboardButton("⭐ Pay 300 Telegram Stars", callback_data="withdraw_premium:stars")],
+                    [InlineKeyboardButton("💎 Pay with Tonkeeper", callback_data="withdraw_premium:ton")],
+                    [InlineKeyboardButton("⬅️ Back to Rewards", callback_data="rewards_dashboard")]
+                ])
+            )
+            return
         ctx.user_data["mode"] = "task_withdraw_wallet"
         await safe_edit(
             query,
