@@ -31,6 +31,18 @@ from telegram.ext import (
     filters
 )
 
+def grid_keyboard(rows, columns=2):
+    """Render every inline keyboard in a consistent two-column grid."""
+    buttons = []
+    for row in rows or []:
+        if isinstance(row, (list, tuple)):
+            buttons.extend(row)
+        else:
+            buttons.append(row)
+    grid = [buttons[index:index + columns] for index in range(0, len(buttons), columns)]
+    return InlineKeyboardMarkup(grid)
+
+
 load_dotenv()
 
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
@@ -123,7 +135,7 @@ def usd_to_telegram_stars(usd):
     return int((Decimal(str(usd)) * STARS_PER_USD).quantize(Decimal("1"), rounding="ROUND_HALF_UP"))
 
 def payment_method_keyboard():
-    return InlineKeyboardMarkup([
+    return grid_keyboard([
         [InlineKeyboardButton("⭐ Pay with Telegram Stars", callback_data="paymethod:stars")],
         [InlineKeyboardButton("💎 Tonkeeper Wallet", callback_data="buy_ton_wallet")],
         [InlineKeyboardButton("🏦 Bank Transfer", callback_data="buy_bank_transfer")],
@@ -984,7 +996,7 @@ def bank_country_keyboard(page=0):
         rows.append(nav)
     rows.append([InlineKeyboardButton("🌍 Other countries — COMING SOON", callback_data="buycountry_comingsoon")])
     rows.append([InlineKeyboardButton("❌ Cancel", callback_data="back")])
-    return InlineKeyboardMarkup(rows)
+    return grid_keyboard(rows)
 
 def create_order(uid, kind, details, amount="0"):
 
@@ -1036,12 +1048,12 @@ def main_menu(user_id=None):
             InlineKeyboardButton("🔐 Admin Panel", callback_data="admin_panel")
         ])
 
-    return InlineKeyboardMarkup(keyboard)
+    return grid_keyboard(keyboard)
 
 
 def back_menu():
 
-    return InlineKeyboardMarkup([
+    return grid_keyboard([
         [
             InlineKeyboardButton(
                 "⬅️ Back to Menu",
@@ -1053,7 +1065,7 @@ def back_menu():
 
 def reference_button(order_id):
 
-    return InlineKeyboardMarkup([
+    return grid_keyboard([
 
         [
             InlineKeyboardButton(
@@ -1090,7 +1102,7 @@ async def notify_admin(ctx, oid):
         else "No username"
     )
 
-    keyboard = InlineKeyboardMarkup([
+    keyboard = grid_keyboard([
         [
             InlineKeyboardButton(
                 "👀 Review escrow request" if o["kind"] == "ESCROW" else ("🏦 Review bank payout" if o["kind"] == "SELL_STARS" and "Payout method: Local bank transfer" in (o["details"] or "") else ("💵 Confirm Stars & Release USDT" if o["kind"] == "SELL_STARS" else "✅ Approve")),
@@ -1238,7 +1250,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 ]
                 await update.message.reply_text(
                     get_join_verification_message(),
-                    reply_markup=InlineKeyboardMarkup(buttons),
+                    reply_markup=grid_keyboard(buttons),
                     disable_web_page_preview=True
                 )
                 return
@@ -1344,7 +1356,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 def admin_panel_keyboard():
     """Consistent, compact admin navigation used by /admin and all admin back buttons."""
-    return InlineKeyboardMarkup([
+    return grid_keyboard([
         [InlineKeyboardButton("📥 Pending Orders", callback_data="admin_pending"),
          InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")],
         [InlineKeyboardButton("📊 Bot Statistics", callback_data="admin_stats"),
@@ -1564,7 +1576,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "We are working to add more countries.\n\n"
             "🆘 NEED HELP?\n"
             f"Message our customer service team: @{username}",
-            InlineKeyboardMarkup([
+            grid_keyboard([
                 [InlineKeyboardButton("💬 Message Customer Service", url=f"https://t.me/{username}")],
                 [InlineKeyboardButton("⬅️ Back to Countries", callback_data="buycountry_page:0")]
             ])
@@ -1594,7 +1606,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 "We are working to add your country.\n\n"
                 "🆘 NEED HELP?\n"
                 f"Message our customer service team: @{username}",
-                reply_markup=InlineKeyboardMarkup([
+                reply_markup=grid_keyboard([
                     [InlineKeyboardButton("💬 Message Customer Service", url=f"https://t.me/{username}")],
                     [InlineKeyboardButton("🌍 Choose Another Country", callback_data="buycountry_page:0")]
                 ])
@@ -1620,7 +1632,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 "Bank transfer service for this country is coming soon.\n\n"
                 "🆘 NEED HELP?\n"
                 f"Message our customer service team: @{username}",
-                reply_markup=InlineKeyboardMarkup([
+                reply_markup=grid_keyboard([
                     [InlineKeyboardButton("💬 Message Customer Service", url=f"https://t.me/{username}")],
                     [InlineKeyboardButton("🌍 Choose Another Country", callback_data="buycountry_page:0")]
                 ])
@@ -1659,7 +1671,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "📩 NEXT STEP\n"
             "After transferring, send your transaction reference here. "
             "Admin verification is manual.",
-            reply_markup=InlineKeyboardMarkup([
+            reply_markup=grid_keyboard([
                 [InlineKeyboardButton("📋 Copy Account Number", copy_text=CopyTextButton(text="3003661489"))],
                 [InlineKeyboardButton("❌ Cancel", callback_data="back")]
             ])
@@ -1716,7 +1728,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "💰 Withdrawals are processed manually.\n\n"
             "⚠️ Minimum withdrawal: $5 USDT.\n\n"
             "✅ All withdrawals are subject to admin approval.",
-            InlineKeyboardMarkup([
+            grid_keyboard([
                 [InlineKeyboardButton("🎯 Lucky Number",callback_data="game_number")],
                 [InlineKeyboardButton("🧠 Daily Quiz",callback_data="game_quiz")],
                 [InlineKeyboardButton("🎡 Spin for Points",callback_data="game_spin")],
@@ -1755,7 +1767,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "⏳ One attempt per day.\\n"
             "⚠️ Your attempt is used as soon as you answer."
         )
-        quiz_keyboard = InlineKeyboardMarkup([
+        quiz_keyboard = grid_keyboard([
             [InlineKeyboardButton("A  ·  Ethereum", callback_data="game_quiz_answer:a")],
             [InlineKeyboardButton("B  ·  Telegram", callback_data="game_quiz_answer:b")],
             [InlineKeyboardButton("C  ·  Bitcoin", callback_data="game_quiz_answer:c")],
@@ -1821,7 +1833,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 "The correct answer was B · Telegram.\\n\\n"
                 "Your daily attempt has been used. Come back tomorrow for another challenge!"
             )
-        await safe_edit(query, result_text, InlineKeyboardMarkup([
+        await safe_edit(query, result_text, grid_keyboard([
             [InlineKeyboardButton("💵 View Rewards", callback_data="rewards_dashboard")],
             [InlineKeyboardButton("🎮 Game Centre", callback_data="games_home")],
             [InlineKeyboardButton("🏠 Main Menu", callback_data="back")]
@@ -1840,7 +1852,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             db.execute("INSERT INTO game_daily(user_id,play_date,game) VALUES(?,?,?)",(uid,today,"spin"))
             db.execute("INSERT OR IGNORE INTO game_profiles(user_id,points,games_played,updated) VALUES(?,0,0,?)",(uid,datetime.utcnow().isoformat()))
             db.execute("UPDATE game_profiles SET points=points+?,games_played=games_played+1,updated=? WHERE user_id=?",(reward,datetime.utcnow().isoformat(),uid))
-        await safe_edit(query,f"🎡 SPIN COMPLETE!\\n\\nYou won ⭐ {reward} game points. Cash rewards are not awarded by the spin.",InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
+        await safe_edit(query,f"🎡 SPIN COMPLETE!\\n\\nYou won ⭐ {reward} game points. Cash rewards are not awarded by the spin.",grid_keyboard([[InlineKeyboardButton("🎮 Game Centre",callback_data="games_home")]]))
         return
 
     if data == "game_leaderboard":
@@ -1875,7 +1887,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         else:
             lines.append("No players yet. Be the first!")
 
-        await safe_edit(query, "\n\n".join(lines), InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre", callback_data="games_home")]]))
+        await safe_edit(query, "\n\n".join(lines), grid_keyboard([[InlineKeyboardButton("🎮 Game Centre", callback_data="games_home")]]))
         return
 
     if data == "admin_games":
@@ -1893,7 +1905,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"💵 Combined task/game reward balances: ${cash:.2f} USDT\\n⏳ Pending withdrawals: {pending}\\n\\n"
             "Daily quiz reward: $0.05 USDT once per player per day. Spin and Lucky Number award points only. "
             "Cash withdrawals are manual and must be funded and approved by an admin.",
-            InlineKeyboardMarkup([[InlineKeyboardButton("💸 Review Withdrawals",callback_data="admin_task_withdrawals")],[InlineKeyboardButton("🔄 Refresh",callback_data="admin_games")],[InlineKeyboardButton("⬅️ Admin Panel",callback_data="admin_home")]]))
+            grid_keyboard([[InlineKeyboardButton("💸 Review Withdrawals",callback_data="admin_task_withdrawals")],[InlineKeyboardButton("🔄 Refresh",callback_data="admin_games")],[InlineKeyboardButton("⬅️ Admin Panel",callback_data="admin_home")]]))
         return
 
     if data == "admin_stars_home":
@@ -1906,7 +1918,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "━━━━━━━━━━━━━━━━━━\n"
             "Manage Stars received by TON/GRAM Exchange.\n\n"
             "Choose an option:",
-            InlineKeyboardMarkup([
+            grid_keyboard([
                 [InlineKeyboardButton("💰 View Stars Balance", callback_data="admin_stars_balance")],
                 [InlineKeyboardButton("📊 Transaction History", callback_data="admin_stars_history")],
                 [InlineKeyboardButton("💸 Withdrawal Guide", callback_data="admin_stars_withdrawal")],
@@ -1940,7 +1952,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 "📊 RECENT STARS TRANSACTIONS\n"
                 "━━━━━━━━━━━━━━━━━━\n"
                 f"{history_text}",
-                InlineKeyboardMarkup([
+                grid_keyboard([
                     [InlineKeyboardButton("🔄 Refresh History", callback_data="admin_stars_history")],
                     [InlineKeyboardButton("⬅️ Stars Management", callback_data="admin_stars_home")]
                 ])
@@ -1950,7 +1962,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_edit(
                 query,
                 "⚠️ Transaction history is unavailable right now. Please try again.",
-                InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Stars Management", callback_data="admin_stars_home")]])
+                grid_keyboard([[InlineKeyboardButton("⬅️ Stars Management", callback_data="admin_stars_home")]])
             )
         return
 
@@ -1971,7 +1983,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "6️⃣ Enter your TON wallet address on Fragment and confirm.\\n\\n"
             "⭐ Usually, Stars become withdrawable 21 days after they are earned, and the minimum is 1,000 eligible Stars. Telegram decides the actual available amount and eligibility.\\n\\n"
             "🔐 Never send your Telegram password or 2-step verification code to this bot or anyone else. Only the bot owner can withdraw. This panel cannot create the private Fragment link.",
-            InlineKeyboardMarkup([
+            grid_keyboard([
                 [InlineKeyboardButton("🤖 Open TON/GRAM Bot Profile", url="https://t.me/tonGramExchangebot")],
                 [InlineKeyboardButton("🔄 Check Stars Balance", callback_data="admin_stars_balance")],
                 [InlineKeyboardButton("⬅️ Stars Management", callback_data="admin_stars_home")]
@@ -1996,7 +2008,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 "⭐ BOT TELEGRAM STARS BALANCE\\n\\n"
                 f"Available Stars: {stars_text} XTR\\n\\n"
                 "This is the Stars balance held by this bot, not your personal Telegram balance.",
-                InlineKeyboardMarkup([
+                grid_keyboard([
                     [InlineKeyboardButton("🔄 Refresh", callback_data="admin_stars_balance")],
                     [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_panel")]
                 ])
@@ -2006,7 +2018,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_edit(
                 query,
                 "⚠️ I couldn't retrieve the bot's Stars balance right now. Please try again later.",
-                InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_panel")]])
+                grid_keyboard([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_panel")]])
             )
         return
 
@@ -2062,7 +2074,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await safe_edit(
             query,
             "💱 BUY & SELL\n━━━━━━━━━━━━━━━━━━\nChoose the service you need:",
-            InlineKeyboardMarkup([
+            grid_keyboard([
                 [InlineKeyboardButton("⭐ Buy Stars", callback_data="buy_menu"),
                  InlineKeyboardButton("⭐ Sell Stars", callback_data="sell_menu")],
                 [InlineKeyboardButton("🕒 My Orders", callback_data="my_orders"),
@@ -2094,7 +2106,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await safe_edit(
             query,
             "☰ MORE OPTIONS\n━━━━━━━━━━━━━━━━━━\nChoose another TON/GRAM Exchange feature:",
-            InlineKeyboardMarkup(more_buttons)
+            grid_keyboard(more_buttons)
         )
         return
 
@@ -2161,7 +2173,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "3. Return here and tap I've Paid.\n"
             "4. Send your transaction hash for admin verification.\n\n"
             "⚠️ Your order is not approved until an admin verifies the transfer.",
-            InlineKeyboardMarkup([
+            grid_keyboard([
                 [InlineKeyboardButton("💸 Open Tonkeeper", url=tonkeeper_link)],
                 [InlineKeyboardButton("✅ I've Paid", callback_data=f"ton_paid:{oid}")],
                 [InlineKeyboardButton("❌ Cancel", callback_data="back")]
@@ -2222,7 +2234,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "━━━━━━━━━━━━━━━━━━\\n"
             f"{package_lines}\\n\\n"
             "To order Premium, contact our customer support team.",
-            InlineKeyboardMarkup([
+            grid_keyboard([
                 [InlineKeyboardButton("💬 Contact Support", url=f"https://t.me/{SUPPORT.lstrip('@')}")],
                 [InlineKeyboardButton("⬅️ Back", callback_data="menu")]
             ])
@@ -2250,7 +2262,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "Choose a package below.\n"
             "Payment and delivery are handled manually by the admin. "
             "Choose Telegram Stars or Tonkeeper Wallet after selecting a package.",
-            InlineKeyboardMarkup(buttons)
+            grid_keyboard(buttons)
         )
         return
 
@@ -2260,7 +2272,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "❓ TELEGRAM STARS PAYMENT\n\n"
             "Buy Telegram Stars using the Telegram Stars payment button. "
             "If Telegram Stars payment is unavailable on your account, please contact support.",
-            InlineKeyboardMarkup([
+            grid_keyboard([
                 [InlineKeyboardButton("💬 Contact Support", url=f"https://t.me/{SUPPORT.lstrip('@')}")],
                 [InlineKeyboardButton("⬅️ Back to Buy Stars", callback_data="buy_menu")]
             ])
@@ -2303,7 +2315,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "and proof that the public presence belongs to you or your organization.\n\n"
             "⚠️ TON/GRAM EXCHANGE cannot issue or sell Telegram verification. "
             "Never share your login code, password or recovery phrase with anyone.",
-            InlineKeyboardMarkup([
+            grid_keyboard([
                 [InlineKeyboardButton("🤖 Open official @VerifyBot", url="https://t.me/VerifyBot")],
                 [InlineKeyboardButton("💬 Contact Support", url=f"https://t.me/{SUPPORT.lstrip('@')}")],
                 [InlineKeyboardButton("⬅️ Back to Menu", callback_data="back")]
@@ -2435,7 +2447,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.clear()
         ctx.user_data["mode"] = "escrow_role"
         await safe_edit(query, "🤝 USDT ESCROW ON TON\n\nChoose your role in this transaction:",
-            InlineKeyboardMarkup([
+            grid_keyboard([
                 [InlineKeyboardButton("🛒 I am the BUYER", callback_data="escrow_role:buyer")],
                 [InlineKeyboardButton("💼 I am the SELLER", callback_data="escrow_role:seller")],
                 [InlineKeyboardButton("❌ Cancel", callback_data="menu")]
@@ -2611,7 +2623,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             task_buttons.append([InlineKeyboardButton("💸 Request Withdrawal", callback_data="task_withdraw_request")])
         task_buttons.append([InlineKeyboardButton("🔄 Refresh Rewards", callback_data="rewards_dashboard")])
         task_buttons.append([InlineKeyboardButton("⬅️ Main Menu", callback_data="back")])
-        await safe_edit(query, msg, InlineKeyboardMarkup(task_buttons))
+        await safe_edit(query, msg, grid_keyboard(task_buttons))
         return
 
     # --------------------------------------
@@ -2638,7 +2650,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "🆘 CUSTOMER SUPPORT\n"
             "━━━━━━━━━━━━━━━━━━\n\n"
             "Need help? Tap the button below to chat with our support team.",
-            InlineKeyboardMarkup([
+            grid_keyboard([
                 [InlineKeyboardButton("💬 CONTACT CUSTOMER SUPPORT", url=f"https://t.me/{username}")],
                 [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
             ])
@@ -2734,7 +2746,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton(f"✏️ Edit SELL rate — ${get_sell_rate()} / Star", callback_data="sell_rate_edit")],
             [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
         ]
-        await safe_edit(query, message, InlineKeyboardMarkup(buttons))
+        await safe_edit(query, message, grid_keyboard(buttons))
         return
 
     if data == "sell_rate_edit":
@@ -2775,7 +2787,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         packages = get_buy_packages()
         message = "Package deleted.\n\nOpen Manage Prices to view the updated BUY and SELL prices."
         buttons = [[InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]
-        await safe_edit(query, message, InlineKeyboardMarkup(buttons))
+        await safe_edit(query, message, grid_keyboard(buttons))
         return
 
     if data == "admin_home":
@@ -2858,7 +2870,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         else:
             lines.append("No activity recorded yet.")
         lines.append("\nOnly non-admin user clicks are counted. Tracking starts after this update.")
-        keyboard = InlineKeyboardMarkup([
+        keyboard = grid_keyboard([
             [InlineKeyboardButton("🔄 Refresh Analytics", callback_data="admin_button_analytics")],
             [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
         ])
@@ -2904,7 +2916,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "🔄 Tap Refresh to update these figures.\n\n"
             "ℹ️ Registration tracking started with this update. Older accounts without a saved registration date are included in the total, but not in the new-user counts."
         )
-        await safe_edit(query, stats_text, InlineKeyboardMarkup([
+        await safe_edit(query, stats_text, grid_keyboard([
             [InlineKeyboardButton("🔄 Refresh User Statistics", callback_data="admin_user_stats")],
             [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
         ]))
@@ -2936,7 +2948,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             f"❌ Rejected orders: {rejected}\n\n"
             "Note: This counts users registered with this bot, not all Telegram users worldwide."
         )
-        await safe_edit(query, stats_text, InlineKeyboardMarkup([[InlineKeyboardButton("🔄 Refresh", callback_data="admin_stats")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
+        await safe_edit(query, stats_text, grid_keyboard([[InlineKeyboardButton("🔄 Refresh", callback_data="admin_stats")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
         return
 
     if data == "admin_broadcast":
@@ -3139,7 +3151,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_answer(query, "This task was already credited.", show_alert=True)
             return
         await safe_answer(query, "Verified! $0.50 USDT added.")
-        await safe_edit(query, "TASK COMPLETED. $0.50 USDT has been added to your task rewards balance.", InlineKeyboardMarkup([[InlineKeyboardButton("View Rewards", callback_data="rewards_dashboard")], [InlineKeyboardButton("Back to Tasks", callback_data="tasks")]]))
+        await safe_edit(query, "TASK COMPLETED. $0.50 USDT has been added to your task rewards balance.", grid_keyboard([[InlineKeyboardButton("View Rewards", callback_data="rewards_dashboard")], [InlineKeyboardButton("Back to Tasks", callback_data="tasks")]]))
         return
 
     if data == "task_withdraw_request":
@@ -3160,7 +3172,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         with connect() as db:
             rows = db.execute("SELECT * FROM task_withdrawals WHERE status='PENDING' ORDER BY id").fetchall()
         if not rows:
-            await safe_edit(query, "No pending task withdrawals.", InlineKeyboardMarkup([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
+            await safe_edit(query, "No pending task withdrawals.", grid_keyboard([[InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
             return
         msg = "💸 PENDING TASK WITHDRAWALS\n\n"
         buttons = []
@@ -3168,7 +3180,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             msg += "Request #" + str(w["id"]) + "\nUser: " + str(w["user_id"]) + "\nAmount: $" + format(Decimal(w["amount"]), ".2f") + " USDT\nWallet/network: " + w["wallet"] + "\n\n"
             buttons.append([InlineKeyboardButton("Mark #" + str(w["id"]) + " Paid", callback_data="task_withdraw_paid:" + str(w["id"])), InlineKeyboardButton("Reject", callback_data="task_withdraw_reject:" + str(w["id"]))])
         buttons.append([InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")])
-        await safe_edit(query, msg, InlineKeyboardMarkup(buttons))
+        await safe_edit(query, msg, grid_keyboard(buttons))
         return
 
     if data.startswith(("task_withdraw_paid:", "task_withdraw_reject:")):
@@ -3197,7 +3209,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         except Exception:
             pass
         await safe_answer(query, "Withdrawal updated.")
-        await safe_edit(query, "Withdrawal #" + str(wid) + " updated.", InlineKeyboardMarkup([[InlineKeyboardButton("Refresh", callback_data="admin_task_withdrawals")], [InlineKeyboardButton("Admin Panel", callback_data="admin_home")]]))
+        await safe_edit(query, "Withdrawal #" + str(wid) + " updated.", grid_keyboard([[InlineKeyboardButton("Refresh", callback_data="admin_task_withdrawals")], [InlineKeyboardButton("Admin Panel", callback_data="admin_home")]]))
         return
 
     if data == "admin_tasks":
@@ -3220,7 +3232,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("🔄 Refresh", callback_data="admin_tasks")],
             [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
         ])
-        await safe_edit(query, task_text, InlineKeyboardMarkup(task_buttons))
+        await safe_edit(query, task_text, grid_keyboard(task_buttons))
         return
 
     if data == "admin_task_leaderboard":
@@ -3264,7 +3276,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await safe_edit(
             query,
             leaderboard,
-            InlineKeyboardMarkup([
+            grid_keyboard([
                 [InlineKeyboardButton("🔄 Refresh", callback_data="admin_task_leaderboard")],
                 [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")],
                 [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
@@ -3303,7 +3315,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         else:
             task_text += "No tasks have been added yet.\n\n"
         task_buttons.extend([[InlineKeyboardButton("➕ Add Join Task", callback_data="task_add")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]])
-        await safe_edit(query, task_text, InlineKeyboardMarkup(task_buttons))
+        await safe_edit(query, task_text, grid_keyboard(task_buttons))
         return
     # --------------------------------------
     # ADMIN: VIEW PENDING ORDERS
@@ -3350,7 +3362,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await safe_edit(
             query,
             message,
-            InlineKeyboardMarkup(buttons)
+            grid_keyboard(buttons)
         )
         return
 
@@ -3404,7 +3416,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await safe_edit(
             query,
             message,
-            InlineKeyboardMarkup(buttons)
+            grid_keyboard(buttons)
         )
         return
 
@@ -3584,7 +3596,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ctx.user_data.pop("task_add_title", None)
         await message.reply_text(
             f"✅ Task added: {title}\n\nUsers will submit screenshot proof for admin review.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")]])
+            reply_markup=grid_keyboard([[InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")]])
         )
         return
 
@@ -3625,7 +3637,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     chat_id=admin_id,
                     photo=message.photo[-1].file_id,
                     caption=f"📸 TASK PROOF SUBMITTED\n\nTask: {task['title']}\nUser: {user_label}\nUser ID: {uid}\nClaim ID: {claim_id}",
-                    reply_markup=InlineKeyboardMarkup([[
+                    reply_markup=grid_keyboard([[
                         InlineKeyboardButton("✅ Approve ($0.50)", callback_data=f"task_proof_approve:{claim_id}"),
                         InlineKeyboardButton("❌ Reject", callback_data=f"task_proof_reject:{claim_id}")
                     ]])
@@ -3657,7 +3669,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             )
         await message.reply_text(
             "🎉 Correct! You earned 10 points." if won else f"Not this time. The number was {target}. No points awarded.",
-            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🎮 Game Centre", callback_data="games_home")]])
+            reply_markup=grid_keyboard([[InlineKeyboardButton("🎮 Game Centre", callback_data="games_home")]])
         )
         return
 
@@ -4018,7 +4030,7 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await ctx.bot.send_message(
             chat_id=request.user_chat_id,
             text=get_join_verification_message(),
-            reply_markup=InlineKeyboardMarkup(buttons),
+            reply_markup=grid_keyboard(buttons),
             disable_web_page_preview=True
         )
         logging.info(
@@ -4058,7 +4070,7 @@ async def approved_member_welcome(update: Update, ctx: ContextTypes.DEFAULT_TYPE
     # Send the configured welcome message with a direct link to the exchange bot.
     # No personal link or admin-forwarding step is needed.
     try:
-        welcome_buttons = InlineKeyboardMarkup([
+        welcome_buttons = grid_keyboard([
             [InlineKeyboardButton(
                 "⭐ Buy & Sell Stars",
                 url="https://t.me/tonGramExchangebot?start=launch"
