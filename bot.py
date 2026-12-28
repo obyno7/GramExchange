@@ -3604,13 +3604,17 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 (oid,)
             )
 
+            premium_expiry_value = None
+            if order["kind"] == "WITHDRAWAL_PREMIUM" and order_reference.startswith("TON_TX:"):
+                premium_expiry_value = activate_premium(order["user_id"], oid, "TON_ADMIN_VERIFIED")
+
             # SELL_STARS payout is sent manually by the admin in USDT on TON.
 
         try:
             await ctx.bot.send_message(
                 chat_id=order["user_id"],
                 text=(
-                    f"✅ ORDER #{oid} APPROVED\n\n"
+                    (f"💎 PREMIUM ACTIVATED — Order #{oid}\n\nYour 12-month Premium is active until {premium_expiry_value.strftime('%d %b %Y')}. Your task rewards balance is unchanged." if premium_expiry_value else f"✅ ORDER #{oid} APPROVED\n\n")
                     + ("Your Telegram Stars have been received. The admin will now process your payout to the bank account you provided. You will receive another notification when the transfer is completed." if order["kind"] == "SELL_STARS" and "Payout method: Local bank transfer" in (order["details"] or "") else (f"Your Telegram Stars have been received. The admin will now send ${Decimal(order['amount']):.2f} USDT to your TON wallet. You will receive another confirmation after the transfer." if order["kind"] == "SELL_STARS" else "Your order has been approved by the admin."))
                 )
             )
@@ -3733,6 +3737,10 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
 
     if mode == "task_withdraw_wallet":
+        if not has_active_premium(uid):
+            ctx.user_data.pop("mode", None)
+            await message.reply_text("Premium verification is required before withdrawal. Your rewards remain safe. Tap Request Withdrawal again to activate Premium.")
+            return
         wallet = text.strip()
         # Accept standard user-friendly TON addresses (EQ/UQ) or raw TON workchain addresses.
         is_friendly = bool(re.fullmatch(r"(?:EQ|UQ)[A-Za-z0-9_-]{46}", wallet))
@@ -4138,6 +4146,12 @@ async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_T
                     f"Payment for order #{oid} could not be safely recorded. Contact support."
                 )
                 return
+        if order["kind"] == "WITHDRAWAL_PREMIUM":
+            expiry = activate_premium(user_id, oid, "TELEGRAM_STARS")
+            await update.effective_message.reply_text(
+                f"💎 PREMIUM ACTIVATED\n\nYour 12-month withdrawal Premium is active until {expiry.strftime('%d %b %Y')}. Your task rewards balance is unchanged."
+            )
+            return
         await update.effective_message.reply_text(
             f"✅ TELEGRAM STARS PAYMENT RECEIVED\n\n"
             f"Order: #{oid}\n"
