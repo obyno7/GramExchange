@@ -1951,11 +1951,25 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             plays=db.execute("SELECT COALESCE(SUM(games_played),0) FROM game_profiles").fetchone()[0]
             cash=db.execute("SELECT COALESCE(SUM(CAST(balance AS REAL)),0) FROM task_rewards").fetchone()[0]
             pending=db.execute("SELECT COUNT(*) FROM task_withdrawals WHERE status='PENDING'").fetchone()[0]
-        await safe_edit(query,"🎮 GAME CENTRE ADMIN\\n\\n"
-            f"👥 Players: {players}\\n💎 Total game rewards earned: ${game_paid:.2f} USDT\\n🎯 Games played: {plays}\\n"
-            f"💵 Combined task/game reward balances: ${cash:.2f} USDT\\n⏳ Pending withdrawals: {pending}\\n\\n"
-            "Lucky Number pays $0.10 USDT for a correct guess. Daily Quiz pays $0.05 USDT for a correct answer. "
-            "Daily Spin pays $0.00, $0.05, $0.10, $0.15 or $0.20 USDT. All game rewards go to Task Rewards; withdrawals are manual and admin-approved.",
+        message = (
+            "🎮 GAME CENTRE ADMIN\\n"
+            "━━━━━━━━━━━━━━━━━━\\n\\n"
+            "👥 PLAYER ACTIVITY\\n"
+            f"Players: {players}\\n"
+            f"Games played: {plays}\\n\\n"
+            "💰 REWARD SUMMARY\\n"
+            f"Game rewards earned: ${game_paid:.2f} USDT\\n"
+            f"Combined Task Rewards balance: ${cash:.2f} USDT\\n"
+            f"Pending withdrawals: {pending}\\n\\n"
+            "🎁 GAME PAYOUTS\\n"
+            "Lucky Number: $0.10 per correct guess\\n"
+            "Daily Quiz: $0.05 per correct answer\\n"
+            "Daily Spin: $0.00 / $0.05 / $0.10 / $0.15 / $0.20\\n\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            "Game rewards are added to Task Rewards.\\n"
+            "Withdrawals are reviewed and approved by an admin."
+        )
+        await safe_edit(query, message,
             grid_keyboard([[InlineKeyboardButton("💸 Review Withdrawals",callback_data="admin_task_withdrawals")],[InlineKeyboardButton("🔄 Refresh",callback_data="admin_games")],[InlineKeyboardButton("⬅️ Admin Panel",callback_data="admin_home")]]))
         return
 
