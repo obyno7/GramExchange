@@ -228,6 +228,8 @@ def init_db():
             created TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS premium_memberships(user_id INTEGER PRIMARY KEY, expires_at TEXT NOT NULL, source TEXT, order_id INTEGER, updated TEXT);
+
         CREATE TABLE IF NOT EXISTS vouches(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             body TEXT
@@ -1026,6 +1028,33 @@ def create_order(uid, kind, details, amount="0"):
         )
 
         return cur.lastrowid
+
+
+def has_active_premium(uid):
+    with connect() as db:
+        row = db.execute('SELECT expires_at FROM premium_memberships WHERE user_id=?', (uid,)).fetchone()
+    if not row: return False
+    try:
+        expiry = datetime.fromisoformat(row['expires_at'])
+        if expiry.tzinfo is None: expiry = expiry.replace(tzinfo=timezone.utc)
+        return expiry > datetime.now(timezone.utc)
+    except (TypeError, ValueError): return False
+
+
+def activate_premium(uid, oid, source):
+    now = datetime.now(timezone.utc)
+    with connect() as db:
+        row = db.execute('SELECT expires_at FROM premium_memberships WHERE user_id=?', (uid,)).fetchone()
+        base = now
+        if row:
+            try:
+                old = datetime.fromisoformat(row['expires_at'])
+                if old.tzinfo is None: old = old.replace(tzinfo=timezone.utc)
+                if old > base: base = old
+            except (TypeError, ValueError): pass
+        expiry = base + timedelta(days=365)
+        db.execute('INSERT INTO premium_memberships(user_id,expires_at,source,order_id,updated) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET expires_at=excluded.expires_at,source=excluded.source,order_id=excluded.order_id,updated=excluded.updated', (uid, expiry.isoformat(), source, oid, now.isoformat()))
+    return expiry
 
 
 def get_order(oid):
