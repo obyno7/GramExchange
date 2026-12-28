@@ -1184,6 +1184,8 @@ async def show_stars_menu_after_delay(bot, chat_id, message_id):
     """Replace the full welcome screen with the compact Stars menu after 10 seconds."""
     await asyncio.sleep(10)
     try:
+        welcome_user = get_user(chat_id)
+        welcome_balance = Decimal(welcome_user["balance"]) if welcome_user else Decimal("0.00")
         await bot.edit_message_text(
             chat_id=chat_id,
             message_id=message_id,
@@ -1196,7 +1198,7 @@ async def show_stars_menu_after_delay(bot, chat_id, message_id):
                 "🛡️ Escrow\n"
                 "\n"
                 f"Rate: ${get_sell_rate()} per Star\n"
-                f"Your USDT Balance: ${Decimal((get_user(chat_id) or {}).get('balance', '0.00')):.2f}\n"
+                f"Your USDT Balance: ${welcome_balance:.2f}\n"
                 "\n"
                 "👇 Choose an option:"
             ),
