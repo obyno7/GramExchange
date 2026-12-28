@@ -1026,70 +1026,36 @@ def is_admin(uid):
 def main_menu(user_id=None):
 
     keyboard = [
-
         [
-            InlineKeyboardButton(
-                "⭐ Sell Stars",
-                callback_data="sell_menu"
-            ),
-            InlineKeyboardButton(
-                "⭐ Buy Stars",
-                callback_data="buy_menu"
-            )
+            InlineKeyboardButton("🎮 GAME CENTRE", callback_data="games_home"),
+            InlineKeyboardButton("📋 COMPLETE TASKS", callback_data="rewards_dashboard")
         ],
-
         [
-            InlineKeyboardButton(
-                "🛡️ Verification Help",
-                callback_data="verification_menu"
-            ),
-            InlineKeyboardButton(
-                "🕒 My Orders",
-                callback_data="my_orders"
-            )
+            InlineKeyboardButton("🏆 LEADERBOARD", callback_data="game_leaderboard"),
+            InlineKeyboardButton("💵 MY REWARDS", callback_data="rewards_dashboard")
         ],
-
         [
-            InlineKeyboardButton(
-                "🛡️ Escrow",
-                callback_data="escrow"
-            )
+            InlineKeyboardButton("⭐ Sell Stars", callback_data="sell_menu"),
+            InlineKeyboardButton("⭐ Buy Stars", callback_data="buy_menu")
         ],
-
         [
-            InlineKeyboardButton(
-                "👥 Referral",
-                callback_data="referral"
-            ),
-            InlineKeyboardButton("🎮 Play Games", callback_data="games_home"),
-            InlineKeyboardButton("💵 Task Rewards", callback_data="rewards_dashboard")
+            InlineKeyboardButton("🛡️ Verification Help", callback_data="verification_menu"),
+            InlineKeyboardButton("🕒 My Orders", callback_data="my_orders")
         ],
-
         [
-            InlineKeyboardButton(
-                "⭐ Vouches",
-                callback_data="vouches"
-            ),
-            InlineKeyboardButton(
-                "💬 Support",
-                callback_data="support"
-            )
+            InlineKeyboardButton("🛡️ Escrow", callback_data="escrow"),
+            InlineKeyboardButton("👥 Referral", callback_data="referral")
         ],
-
         [
-            InlineKeyboardButton(
-                "📖 FAQ",
-                callback_data="faq"
-            ),
-            InlineKeyboardButton(
-                "ℹ️ About Us",
-                callback_data="about"
-            )
+            InlineKeyboardButton("⭐ Vouches", callback_data="vouches"),
+            InlineKeyboardButton("💬 Support", callback_data="support")
+        ],
+        [
+            InlineKeyboardButton("📖 FAQ", callback_data="faq"),
+            InlineKeyboardButton("ℹ️ About Us", callback_data="about")
         ]
-
     ]
 
-    # Admin entry is shown only to the two authorized admin accounts.
     if user_id is not None and is_admin(user_id):
         keyboard.append([
             InlineKeyboardButton("🔐 Admin Panel", callback_data="admin_panel")
@@ -1347,14 +1313,18 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     await update.message.reply_text(
 
-        f"👋 Welcome to Ton/Gram Exchange!\n\n"
-        f"⭐ Sell Stars\n"
-        f"⭐ Buy Stars\n"
-        f"💎 Premium\n"
-        f"🛡️ Escrow\n\n"
-        f"Rate: ${get_sell_rate()} per Star\n"
-        f"Your USDT Balance: ${balance:.2f}\n\n"
-        "👇 Choose an option:",
+        f"👋 Welcome to TON/GRAM Exchange!\n\n"
+        "🎮 PLAY GAMES • 📋 COMPLETE TASKS • 💵 EARN REWARDS\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "🔥 Start with a game or complete an available task to earn rewards.\n\n"
+        "🎮 Game Centre — play games and take daily challenges.\n"
+        "📋 Complete Tasks — view tasks and submit your proof.\n"
+        "🏆 Leaderboard — check your game ranking.\n"
+        "💵 My Rewards — track your task earnings.\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"⭐ Buy/Sell Stars rate: ${get_sell_rate()} per Star\n"
+        f"💰 Your USDT Balance: ${balance:.2f}\n\n"
+        "👇 Choose where to start:",
 
         reply_markup=main_menu(tg_user.id)
 
