@@ -1288,18 +1288,20 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     await update.message.reply_text(
 
-        f"👋 Welcome to TON/GRAM Exchange!\n\n"
-        "🎮 PLAY GAMES • 📋 COMPLETE TASKS • 💵 EARN REWARDS\n"
+        f"👋 WELCOME TO TON/GRAM EXCHANGE!\n"
         "━━━━━━━━━━━━━━━━━━\n"
-        "🔥 Start with a game or complete an available task to earn rewards.\n\n"
-        "🎮 Game Centre — play games and take daily challenges.\n"
-        "📋 Complete Tasks — view tasks and submit your proof.\n"
-        "🏆 Leaderboard — check your game ranking.\n"
-        "💵 My Rewards — track your task earnings.\n"
+        "🎮 PLAY • 🏆 COMPETE • 💰 EARN\n\n"
+        "🔥 Your earning journey starts here!\n\n"
+        "🎮 GAME CENTRE\n"
+        "Play games, complete tasks, earn points and track your rewards.\n\n"
+        "💱 BUY & SELL\n"
+        f"Buy or sell Telegram Stars at ${get_sell_rate()} per Star.\n\n"
+        "☰ MORE OPTIONS\n"
+        "Access referrals, orders, leaderboard, support and other features.\n"
         "━━━━━━━━━━━━━━━━━━\n"
-        f"⭐ Buy/Sell Stars rate: ${get_sell_rate()} per Star\n"
-        f"💰 Your USDT Balance: ${balance:.2f}\n\n"
-        "👇 Choose where to start:",
+        f"💰 YOUR USDT BALANCE: ${balance:.2f}\n\n"
+        "🚀 Ready to get started?\n"
+        "👇 Choose an option below!",
 
         reply_markup=main_menu(tg_user.id)
 
