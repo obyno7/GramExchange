@@ -3115,11 +3115,61 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         else:
             task_text += "No tasks have been added yet.\n\n"
         task_buttons.extend([
+            [InlineKeyboardButton("🏆 Task Leaderboard (Admin)", callback_data="admin_task_leaderboard")],
             [InlineKeyboardButton("➕ Add Join Task", callback_data="task_add")],
             [InlineKeyboardButton("🔄 Refresh", callback_data="admin_tasks")],
             [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
         ])
         await safe_edit(query, task_text, InlineKeyboardMarkup(task_buttons))
+        return
+
+    if data == "admin_task_leaderboard":
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        with connect() as db:
+            leaders = db.execute(
+                "SELECT tc.user_id, u.username, COUNT(*) AS completed_tasks, "
+                "COUNT(DISTINCT tc.task_id) AS unique_tasks, "
+                "COALESCE(tr.earned_total, '0.00') AS earned_total "
+                "FROM task_claims tc "
+                "LEFT JOIN users u ON u.id=tc.user_id "
+                "LEFT JOIN task_rewards tr ON tr.user_id=tc.user_id "
+                "WHERE tc.status='COMPLETED' "
+                "GROUP BY tc.user_id, u.username, tr.earned_total "
+                "ORDER BY completed_tasks DESC, CAST(earned_total AS REAL) DESC, tc.user_id ASC "
+                "LIMIT 20"
+            ).fetchall()
+            totals = db.execute(
+                "SELECT COUNT(*) AS completed_claims, COUNT(DISTINCT user_id) AS participants "
+                "FROM task_claims WHERE status='COMPLETED'"
+            ).fetchone()
+        leaderboard = (
+            "🏆 ADMIN TASK LEADERBOARD\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            f"✅ Approved task completions: {totals['completed_claims']}\n"
+            f"👥 Users with approved tasks: {totals['participants']}\n\n"
+            "TOP TASK COMPLETERS\n"
+        )
+        if not leaders:
+            leaderboard += "\nNo approved task completions yet."
+        else:
+            for rank, row in enumerate(leaders, start=1):
+                username = ("@" + row["username"]) if row["username"] else f"User {row['user_id']}"
+                leaderboard += (
+                    f"\n{rank}. {username}\n"
+                    f"   ✅ Tasks completed: {row['completed_tasks']}\n"
+                    f"   💵 Task rewards earned: $\{float(row['earned_total']):.2f} USDT"
+                )
+        await safe_edit(
+            query,
+            leaderboard,
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("🔄 Refresh", callback_data="admin_task_leaderboard")],
+                [InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")],
+                [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
+            ])
+        )
         return
 
     if data == "task_add":
