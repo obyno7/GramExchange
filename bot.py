@@ -1193,22 +1193,28 @@ async def make_order(
 # START COMMAND
 
 async def show_stars_menu_after_delay(bot, chat_id, message_id):
-    """Show the Buy & Sell prompt after 5 seconds while keeping the same buttons."""
+    """Show the Stars welcome message after 5 seconds, keeping the same buttons."""
     await asyncio.sleep(5)
     try:
+        welcome_user = get_user(chat_id)
+        welcome_balance = Decimal(welcome_user["balance"]) if welcome_user else Decimal("0.00")
         await bot.edit_message_text(
             chat_id=chat_id,
             message_id=message_id,
             text=(
-                "💱 BUY & SELL\n"
-                "━━━━━━━━━━━━━━━━━━\n"
-                "Choose the service you need:"
+                "👋 Welcome to Ton/Gram Exchange!\\n\\n"
+                "⭐ Sell Stars\\n"
+                "⭐ Buy Stars\\n"
+                "💎 Premium\\n"
+                "🛡️ Escrow\\n\\n"
+                f"Rate: ${get_sell_rate()} per Star\\n"
+                f"Your USDT Balance: ${welcome_balance:.2f}\\n\\n"
+                "👇 Choose an option:"
             ),
             reply_markup=main_menu(chat_id)
         )
     except Exception:
-        logging.exception("Could not update the welcome text after 5 seconds")
-
+        logging.exception("Could not show the Stars welcome message after 5 seconds")
 
 async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
@@ -1317,14 +1323,14 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     balance = Decimal(user["balance"])
 
     welcome_message = await update.message.reply_text(
-        "👋 Welcome to Ton/Gram Exchange!\n\n"
-        "⭐ Sell Stars\n"
-        "⭐ Buy Stars\n"
-        "💎 Premium\n"
-        "🛡️ Escrow\n\n"
-        f"Rate: ${get_sell_rate()} per Star\n"
-        f"Your USDT Balance: ${balance:.2f}\n\n"
-        "👇 Choose an option:",
+        "👋 Welcome to TON/GRAM Exchange!\\n\\n"
+        "🎮 PLAY GAMES • 📋 COMPLETE TASKS • 💵 EARN REWARDS\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        "🔥 Start with a game or complete an available task to earn rewards.\\n\\n"
+        "🎮 Game Centre — play games and take daily challenges.\\n"
+        "📋 Complete Tasks — view tasks and submit your proof.\\n"
+        "🏆 Leaderboard — check your game ranking.\\n"
+        "💵 My Rewards — track your task earnings.",
         reply_markup=main_menu(tg_user.id)
     )
 
