@@ -1910,7 +1910,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         admin_view = is_admin(uid)
         with connect() as db:
             all_rows = db.execute(
-                "SELECT g.user_id,g.cash_earned,u.username FROM game_profiles g LEFT JOIN users u ON u.id=g.user_id ORDER BY CAST(g.cash_earned AS REAL) DESC,g.user_id ASC"
+                "SELECT g.user_id,COALESCE(tr.balance,'0.00') AS balance,u.username FROM game_profiles g LEFT JOIN users u ON u.id=g.user_id LEFT JOIN task_rewards tr ON tr.user_id=g.user_id ORDER BY CAST(COALESCE(tr.balance,'0.00') AS REAL) DESC,g.user_id ASC"
             ).fetchall()
 
         lines = ["🏆 GAME LEADERBOARD"]
@@ -1930,11 +1930,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     name = "@" + row["username"] if row["username"] else "You"
                 else:
                     name = f"Player {rank}"
-                lines.append(f"{rank}. {name} — ${Decimal(row['cash_earned']):.2f} USDT")
+                lines.append(f"{rank}. {name} — ${Decimal(row['balance']):.2f} USDT available")
 
             if not admin_view and my_rank and my_rank > 10:
                 my_row = all_rows[my_rank - 1]
-                lines.append(f"Your position: #{my_rank} — ${Decimal(my_row['cash_earned']):.2f} USDT")
+                lines.append(f"Your position: #{my_rank} — ${Decimal(my_row['balance']):.2f} USDT available")
         else:
             lines.append("No players yet. Be the first!")
 
