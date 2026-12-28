@@ -2035,10 +2035,15 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data in ("menu", "back"):
         ctx.user_data.clear()
-        await safe_edit(
-            query,
-            "🏠 TON/GRAM EXCHANGE\n━━━━━━━━━━━━━━━━━━\nChoose an option below:",
-            main_menu(uid)
+        # Send a fresh main-menu message so the full button keyboard is always visible.
+        try:
+            await query.message.delete()
+        except Exception:
+            logging.warning("Could not delete the previous menu message for user %s", uid)
+        await ctx.bot.send_message(
+            chat_id=query.message.chat_id,
+            text="🏠 TON/GRAM EXCHANGE\n━━━━━━━━━━━━━━━━━━\nChoose an option below:",
+            reply_markup=main_menu(uid)
         )
         return
 
