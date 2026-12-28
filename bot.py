@@ -3172,7 +3172,14 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_answer(query, "Minimum withdrawal is $5.00 USDT.", show_alert=True)
             return
         ctx.user_data["mode"] = "task_withdraw_wallet"
-        await safe_edit(\n            query,\n            "💎 TON WITHDRAWAL\\n"\n            "━━━━━━━━━━━━━━━━━━\\n\\n"\n            "Send your TON wallet address (Tonkeeper address) below.\\n\\n"\n            "Your USDT rewards will be converted to TON using the current TON/USD rate when you submit your request.\\n\\n"\n            "An admin will review your request and send the TON payout."\n        )
+        await safe_edit(
+            query,
+            "💎 TON WITHDRAWAL\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            "Send your TON wallet address (Tonkeeper address) below.\n\n"
+            "Your USDT rewards will be converted to TON using the current TON/USD rate when you submit your request.\n\n"
+            "An admin will review your request and send the TON payout."
+        )
         return
 
     if data == "admin_task_withdrawals":
