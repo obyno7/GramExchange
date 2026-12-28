@@ -2561,8 +2561,13 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
         await safe_edit(
             query,
-            "🆘 CUSTOMER SUPPORT\n\n"
-            f"Contact our support team: @{username}"
+            "🆘 CUSTOMER SUPPORT\n"
+            "━━━━━━━━━━━━━━━━━━\n\n"
+            "Need help? Tap the button below to chat with our support team.",
+            InlineKeyboardMarkup([
+                [InlineKeyboardButton("💬 CONTACT CUSTOMER SUPPORT", url=f"https://t.me/{username}")],
+                [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
+            ])
         )
         return
 
