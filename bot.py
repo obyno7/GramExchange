@@ -1202,13 +1202,13 @@ async def show_stars_menu_after_delay(bot, chat_id, message_id):
             chat_id=chat_id,
             message_id=message_id,
             text=(
-                "👋 Welcome to Ton/Gram Exchange!\\n\\n"
-                "⭐ Sell Stars\\n"
-                "⭐ Buy Stars\\n"
-                "💎 Premium\\n"
-                "🛡️ Escrow\\n\\n"
-                f"Rate: ${get_sell_rate()} per Star\\n"
-                f"Your USDT Balance: ${welcome_balance:.2f}\\n\\n"
+                "👋 Welcome to Ton/Gram Exchange!\n\n"
+                "⭐ Sell Stars\n"
+                "⭐ Buy Stars\n"
+                "💎 Premium\n"
+                "🛡️ Escrow\n\n"
+                f"Rate: ${get_sell_rate()} per Star\n"
+                f"Your USDT Balance: ${welcome_balance:.2f}\n\n"
                 "👇 Choose an option:"
             ),
             reply_markup=main_menu(chat_id)
@@ -1323,13 +1323,13 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     balance = Decimal(user["balance"])
 
     welcome_message = await update.message.reply_text(
-        "👋 Welcome to TON/GRAM Exchange!\\n\\n"
-        "🎮 PLAY GAMES • 📋 COMPLETE TASKS • 💵 EARN REWARDS\\n"
-        "━━━━━━━━━━━━━━━━━━\\n"
-        "🔥 Start with a game or complete an available task to earn rewards.\\n\\n"
-        "🎮 Game Centre — play games and take daily challenges.\\n"
-        "📋 Complete Tasks — view tasks and submit your proof.\\n"
-        "🏆 Leaderboard — check your game ranking.\\n"
+        "👋 Welcome to TON/GRAM Exchange!\n\n"
+        "🎮 PLAY GAMES • 📋 COMPLETE TASKS • 💵 EARN REWARDS\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "🔥 Start with a game or complete an available task to earn rewards.\n\n"
+        "🎮 Game Centre — play games and take daily challenges.\n"
+        "📋 Complete Tasks — view tasks and submit your proof.\n"
+        "🏆 Leaderboard — check your game ranking.\n"
         "💵 My Rewards — track your task earnings.",
         reply_markup=main_menu(tg_user.id)
     )
