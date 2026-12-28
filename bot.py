@@ -2366,6 +2366,53 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # BUY / PREMIUM PAYMENT METHOD
     # --------------------------------------
 
+    if data.startswith("withdraw_premium:"):
+        method = data.split(":", 1)[1]
+        usd_value = (Decimal("300") / STARS_PER_USD).quantize(Decimal("0.01"), rounding="ROUND_HALF_UP")
+        details = "12-month withdrawal verification Premium (300 Telegram Stars equivalent)"
+        if method == "stars":
+            oid = create_order(uid, "WITHDRAWAL_PREMIUM", details, str(usd_value))
+            with connect() as db:
+                db.execute("UPDATE orders SET reference=? WHERE id=?", ("PAYMENT:TELEGRAM_STARS:300", oid))
+            await ctx.bot.send_invoice(
+                chat_id=uid, title="12-Month Withdrawal Premium",
+                description="12 months of withdrawal verification Premium",
+                payload=f"tgstars:{oid}:300", provider_token="", currency="XTR",
+                prices=[LabeledPrice(label="12-Month Premium", amount=300)],
+                need_name=False, need_phone_number=False, need_email=False,
+                need_shipping_address=False, is_flexible=False
+            )
+            return
+        if method == "ton":
+            oid = create_order(uid, "WITHDRAWAL_PREMIUM", details, str(usd_value))
+            try:
+                ton_usd, ton_amount, link = await build_tonkeeper_payment(usd_value, oid)
+            except Exception:
+                logging.exception("Could not quote Premium TON payment")
+                with connect() as db:
+                    db.execute("UPDATE orders SET status='CANCELLED' WHERE id=?", (oid,))
+                await safe_answer(query, "Live TON price is unavailable. Please try again.", show_alert=True)
+                return
+            with connect() as db:
+                db.execute("UPDATE orders SET reference=?,details=? WHERE id=?", (f"PAYMENT:TON_PENDING:TON={ton_amount}:TON_USD={ton_usd}", details + f" | TON due: {ton_amount}", oid))
+            ctx.user_data["wallet_payment_order_id"] = oid
+            await safe_edit(query,
+                "💎 12-MONTH PREMIUM — TONKEEPER PAYMENT\\n"
+                "━━━━━━━━━━━━━━━━━━\\n\\n"
+                f"Live TON/USD rate: ${ton_usd:.4f}\\n"
+                f"Send exactly: {ton_amount:.9f} TON\\n"
+                f"Receiving wallet:\\n{TON_RECEIVING_WALLET}\\n\\n"
+                "Open Tonkeeper, complete the transfer, tap I've Paid and submit the transaction hash. Premium activates only after admin verifies the payment.",
+                grid_keyboard([
+                    [InlineKeyboardButton("💸 Open Tonkeeper", url=link)],
+                    [InlineKeyboardButton("✅ I've Paid", callback_data=f"ton_paid:{oid}")],
+                    [InlineKeyboardButton("❌ Cancel", callback_data="back")]
+                ])
+            )
+            return
+        await safe_answer(query, "Invalid Premium payment method.", show_alert=True)
+        return
+
     if data.startswith("paymethod:"):
         pending = ctx.user_data.get("pending_purchase")
         if not pending:
