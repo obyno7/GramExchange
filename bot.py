@@ -1370,42 +1370,37 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "UPDATE bot_analytics SET value=value+1 WHERE metric='total_visits'"
         )
 
-    # PRE-APPROVAL JOIN REQUEST: pressing Start approves this user's pending request.
+    # PRE-APPROVAL JOIN REQUEST: show the sponsor task, but leave approval to an admin.
     if ctx.args and ctx.args[0].startswith("verify_"):
         token = ctx.args[0][7:]
         with connect() as conn:
             row = conn.execute(
-                "SELECT user_id, target_chat_id, approved FROM join_verifications WHERE token=?",
+                "SELECT user_id, approved FROM join_verifications WHERE token=?",
                 (token,)
             ).fetchone()
 
         if not row or int(row["user_id"]) != tg_user.id:
             await update.message.reply_text(
-                "This approval link is invalid. Please use the button sent with your join request."
+                "This task link is invalid. Please use the button sent with your join request."
             )
             return
         if row["approved"]:
             await update.message.reply_text("Your join request has already been approved. Welcome!")
             return
 
-        try:
-            await ctx.bot.approve_chat_join_request(
-                chat_id=int(row["target_chat_id"]),
-                user_id=tg_user.id
+        with connect() as conn:
+            conn.execute(
+                "UPDATE join_verifications SET started=1 WHERE token=? AND user_id=? AND approved=0",
+                (token, tg_user.id)
             )
-            with connect() as conn:
-                conn.execute(
-                    "UPDATE join_verifications SET started=1, approved=1 WHERE token=? AND user_id=? AND approved=0",
-                    (token, tg_user.id)
-                )
-            await update.message.reply_text(
-                "✅ You pressed Start successfully, and your join request has been approved. Welcome to TON/GRAM Exchange!"
-            )
-        except Exception:
-            logging.exception("Automatic join approval after Start failed")
-            await update.message.reply_text(
-                "I received your Start, but Telegram could not approve your request. Please contact an admin."
-            )
+
+        if not is_admin(tg_user.id) and await show_mgram_tasks(update.message, tg_user):
+            return
+
+        await update.message.reply_text(
+            "✅ You opened the bot. Your join request is still pending. "
+            "An admin will review and approve it manually after checking the task."
+        )
         return
 
     # PRIVATE WELCOME LINK FOR AN APPROVED CHANNEL/GROUP MEMBER
@@ -4500,14 +4495,14 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             )
 
         start_url = f"https://t.me/TonGramExchangeBot?start=verify_{token}"
-        buttons = [[InlineKeyboardButton("▶️ START BOT TO GET APPROVED", url=start_url)]]
+        buttons = [[InlineKeyboardButton("📋 OPEN BOT TO COMPLETE TASK", url=start_url)]]
         await ctx.bot.send_message(
             chat_id=request.user_chat_id,
             text=(
-                "🛡️ AUTOMATIC JOIN APPROVAL\n\n"
+                "📋 JOIN REQUEST TASK\n\n"
                 "Welcome to TON/GRAM Exchange! 🎉\n\n"
-                "Your join request is pending. Tap the button below, then press START in the bot. "
-                "Your join request will be approved automatically. No other tasks are required."
+                "Tap the button below and press START to view the sponsor task. "
+                "Your join request will remain pending until an admin reviews and approves it manually."
             ),
             reply_markup=grid_keyboard(buttons),
             disable_web_page_preview=True
