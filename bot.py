@@ -4501,8 +4501,8 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             text=(
                 "📋 JOIN REQUEST TASK\n\n"
                 "Welcome to TON/GRAM Exchange! 🎉\n\n"
-                "Tap the button below and press START to view the sponsor task. "
-                "Your join request will remain pending until an admin reviews and approves it manually."
+                "Tap the button below and press START to view and complete the sponsor task. "
+                "Once you complete the task, your join request will be automatically approved. 🚀"
             ),
             reply_markup=grid_keyboard(buttons),
             disable_web_page_preview=True
