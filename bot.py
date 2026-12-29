@@ -4597,7 +4597,7 @@ async def approved_member_welcome(update: Update, ctx: ContextTypes.DEFAULT_TYPE
                 url="https://t.me/tonGramExchangebot?start=launch"
             )],
             [InlineKeyboardButton(
-                "📢 Buy & Sell Community",
+                "🔞 18+ Adult Buy & Sell Community",
                 url="https://t.me/+Qt3rBcjY358zNzM0"
             )]
         ])
