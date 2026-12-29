@@ -4595,6 +4595,10 @@ async def approved_member_welcome(update: Update, ctx: ContextTypes.DEFAULT_TYPE
             [InlineKeyboardButton(
                 "⭐ Buy & Sell Stars",
                 url="https://t.me/tonGramExchangebot?start=launch"
+            )],
+            [InlineKeyboardButton(
+                "📢 Buy & Sell Community",
+                url="https://t.me/+Qt3rBcjY358zNzM0"
             )]
         ])
         await ctx.bot.send_message(
