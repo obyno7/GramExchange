@@ -1695,8 +1695,8 @@ async def transactions_command(update, ctx):
 async def support_command(update, ctx):
     username = SUPPORT.lstrip("@")
     await update.effective_message.reply_text(
-        "🆘 CUSTOMER SUPPORT\\n"
-        "━━━━━━━━━━━━━━━━━━\\n\\n"
+        "🆘 CUSTOMER SUPPORT\n"
+        "━━━━━━━━━━━━━━━━━━\n\n"
         "Need help? Tap the button below to chat with our support team.",
         reply_markup=grid_keyboard([
             [InlineKeyboardButton(
