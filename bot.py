@@ -190,18 +190,18 @@ def _mgram_request(path, payload):
         logging.warning("MGRAM request failed: endpoint=%s status=not_configured", path)
         return {"skip": True, "_mgram_error": True}
 
-    request = urllib.request.Request(
-        MGRAM_API_BASE + path,
-        data=json.dumps(payload).encode("utf-8"),
-        headers={
-            "Authorization": f"Bearer {MGRAM_API_KEY}",
-            "Content-Type": "application/json",
-            "Accept": "application/json",
-        },
-        method="POST",
-    )
     status = "unknown"
     try:
+        request = urllib.request.Request(
+            MGRAM_API_BASE + path,
+            data=json.dumps(payload).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {MGRAM_API_KEY}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+            method="POST",
+        )
         with urllib.request.urlopen(request, timeout=3) as response:
             status = response.status
             body = json.loads(response.read().decode("utf-8"))
