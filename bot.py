@@ -196,6 +196,7 @@ def _mgram_request(path, payload):
             "Authorization": f"Bearer {MGRAM_API_KEY}",
             "Content-Type": "application/json",
             "Accept": "application/json",
+            "User-Agent": "TonGramExchangeBot/1.0",
         },
         method="POST",
     )
