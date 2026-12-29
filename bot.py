@@ -1716,7 +1716,8 @@ async def help_command(update, ctx):
         "📖 HELP\n\n"
         "/start - Open shop\n"
         "/orders - View orders\n"
-        "/help - Help information"
+        "/help - Help information\n"
+        "/support - Contact customer support"
 
   )
   # ==========================================
@@ -4672,7 +4673,8 @@ def main():
     app.add_handler(CommandHandler("admin", admin_command))
     app.add_handler(CommandHandler("orders", orders_command))
     app.add_handler(CommandHandler("transactions", transactions_command))
-    app.add_handler(CommandHandler("help", help_command))\n    app.add_handler(CommandHandler("support", support_command))
+    app.add_handler(CommandHandler("help", help_command))
+    app.add_handler(CommandHandler("support", support_command))
     app.add_handler(CommandHandler("starsbalance", starsbalance_command))
     app.add_handler(CommandHandler("broadcast", broadcast_command))
     app.add_handler(ChatJoinRequestHandler(join_request_handler))
