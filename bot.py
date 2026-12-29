@@ -187,7 +187,8 @@ MGRAM_API_BASE = "https://api.mgram.biz"
 def _mgram_request(path, payload):
     """Synchronous HTTP worker; called through asyncio.to_thread."""
     if not MGRAM_API_KEY:
-        return {"skip": True}
+        logging.error("MGRAM request %s skipped: MGRAM_API_KEY is not configured", path)
+        return {"skip": True, "_mgram_error": True}
     request = urllib.request.Request(
         MGRAM_API_BASE + path,
         data=json.dumps(payload).encode("utf-8"),
@@ -200,15 +201,29 @@ def _mgram_request(path, payload):
     )
     try:
         with urllib.request.urlopen(request, timeout=3) as response:
-            body = json.loads(response.read().decode("utf-8"))
+            raw_body = response.read().decode("utf-8")
+        body = json.loads(raw_body)
         if not isinstance(body, dict) or body.get("ok") is False:
-            return {"skip": True}
+            logging.warning("MGRAM request %s returned an unsuccessful or invalid response", path)
+            return {"skip": True, "_mgram_error": True}
         data = body.get("data")
-        return data if isinstance(data, dict) else {"skip": True}
+        if not isinstance(data, dict):
+            logging.warning("MGRAM request %s response did not contain a data object", path)
+            return {"skip": True, "_mgram_error": True}
+        return data
     except Exception as exc:
         # Fail open: MGRAM outages must not make TON/GRAM Exchange unusable.
-        logging.warning("MGRAM request %s failed; allowing user through: %s", path, exc)
-        return {"skip": True}
+        status = getattr(exc, "code", None)
+        error_body = ""
+        try:
+            error_body = exc.read().decode("utf-8", errors="replace")[:500]
+        except Exception:
+            pass
+        logging.warning(
+            "MGRAM request %s failed (HTTP %s): %s; response=%s",
+            path, status or "unknown", str(exc)[:200], error_body
+        )
+        return {"skip": True, "_mgram_error": True}
 
 
 async def mgram_api(path, payload):
@@ -254,20 +269,34 @@ def mgram_task_text(data):
 
 async def show_mgram_tasks(message, user, data=None):
     """Show sponsor tasks and return True when normal bot handling must pause."""
-    if not MGRAM_API_KEY:
-        return False
     if data is None:
         data = await mgram_api("/tasks", mgram_user_payload(user))
-    if data.get("skip", True):
+    if data.get("_mgram_error"):
         return False
+    if data.get("skip"):
+        await message.reply_text(
+            "✅ You can continue to TON/GRAM Exchange.",
+            reply_markup=grid_keyboard([[
+                InlineKeyboardButton("➡️ Continue", callback_data="mgram:continue")
+            ]]),
+        )
+        return True
     tasks = data.get("tasks", []) or []
     if not any(
-        isinstance(task.get("link"), str) and task.get("link", "").startswith("https://")
+        isinstance(task, dict)
+        and isinstance(task.get("link"), str)
+        and task.get("link", "").startswith("https://")
         and task.get("status", "pending") == "pending"
         for task in tasks
     ):
-        # A malformed/empty response should never lock a user out.
-        return False
+        # Do not block a user when MGRAM returns no usable pending task.
+        await message.reply_text(
+            "✅ You can continue to TON/GRAM Exchange.",
+            reply_markup=grid_keyboard([[
+                InlineKeyboardButton("➡️ Continue", callback_data="mgram:continue")
+            ]]),
+        )
+        return True
     await message.reply_text(
         mgram_task_text(data),
         reply_markup=mgram_task_keyboard(data),
@@ -1710,24 +1739,41 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # MGRAM task verification callbacks are handled before the normal menu.
     if data == "mgram:check":
         result = await mgram_api("/tasks/check", mgram_user_payload(query.from_user))
-        if result.get("skip"):
+        if result.get("_mgram_error"):
+            await safe_answer(query, "Couldn't verify right now. Please try again.", show_alert=True)
+            await query.message.reply_text("⚠️ Couldn't verify your sponsor tasks right now. Please try again.")
+        elif result.get("skip"):
             await safe_answer(query, "All sponsor tasks are completed.")
             await query.message.reply_text(
-                "✅ Sponsor tasks completed! Tap below to open TON/GRAM Exchange.",
-                reply_markup=grid_keyboard([[InlineKeyboardButton("➡️ Continue to TON/GRAM Exchange", callback_data="mgram:continue")]])
+                "✅ You can continue to TON/GRAM Exchange.",
+                reply_markup=grid_keyboard([[InlineKeyboardButton("➡️ Continue", callback_data="mgram:continue")]])
             )
         else:
-            await safe_answer(query, "Some sponsor tasks are still incomplete.", show_alert=True)
-            await query.edit_message_text(
-                mgram_task_text(result),
-                reply_markup=mgram_task_keyboard(result),
-                disable_web_page_preview=True,
+            tasks = result.get("tasks", []) or []
+            has_pending_links = any(
+                isinstance(task, dict)
+                and isinstance(task.get("link"), str)
+                and task.get("link", "").startswith("https://")
+                and task.get("status", "pending") == "pending"
+                for task in tasks
             )
+            if not has_pending_links:
+                await safe_answer(query, "Couldn't verify. Please try again.", show_alert=True)
+                await query.edit_message_text("⚠️ Couldn't verify your sponsor tasks. Please try again.")
+            else:
+                await safe_answer(query, "Some sponsor tasks are still incomplete.", show_alert=True)
+                await query.edit_message_text(
+                    mgram_task_text(result),
+                    reply_markup=mgram_task_keyboard(result),
+                    disable_web_page_preview=True,
+                )
         return
 
     if data == "mgram:continue":
         result = await mgram_api("/tasks", mgram_user_payload(query.from_user))
-        if not result.get("skip", True):
+        if result.get("_mgram_error"):
+            await safe_answer(query, "Couldn't verify right now. Please try again.", show_alert=True)
+        elif not result.get("skip", True):
             await safe_answer(query)
             await query.edit_message_text(
                 mgram_task_text(result),
