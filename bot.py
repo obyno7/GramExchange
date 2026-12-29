@@ -1690,6 +1690,23 @@ async def transactions_command(update, ctx):
 
 
 
+# CUSTOMER SUPPORT COMMAND
+
+async def support_command(update, ctx):
+    username = SUPPORT.lstrip("@")
+    await update.effective_message.reply_text(
+        "🆘 CUSTOMER SUPPORT\\n"
+        "━━━━━━━━━━━━━━━━━━\\n\\n"
+        "Need help? Tap the button below to chat with our support team.",
+        reply_markup=grid_keyboard([
+            [InlineKeyboardButton(
+                "💬 CONTACT CUSTOMER SUPPORT",
+                url=f"https://t.me/{username}"
+            )]
+        ])
+    )
+
+
 # HELP COMMAND
 
 async def help_command(update, ctx):
@@ -4655,7 +4672,7 @@ def main():
     app.add_handler(CommandHandler("admin", admin_command))
     app.add_handler(CommandHandler("orders", orders_command))
     app.add_handler(CommandHandler("transactions", transactions_command))
-    app.add_handler(CommandHandler("help", help_command))
+    app.add_handler(CommandHandler("help", help_command))\n    app.add_handler(CommandHandler("support", support_command))
     app.add_handler(CommandHandler("starsbalance", starsbalance_command))
     app.add_handler(CommandHandler("broadcast", broadcast_command))
     app.add_handler(ChatJoinRequestHandler(join_request_handler))
