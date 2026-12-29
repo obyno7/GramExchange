@@ -268,13 +268,15 @@ def mgram_task_text(data):
     )
 
 
-async def show_mgram_tasks(message, user, data=None):
+async def show_mgram_tasks(message, user, data=None, quiet_if_ready=False):
     """Show sponsor tasks and return True when normal bot handling must pause."""
     if data is None:
         data = await mgram_api("/tasks", mgram_user_payload(user))
     if data.get("_mgram_error"):
         return False
     if data.get("skip"):
+        if quiet_if_ready:
+            return False
         await message.reply_text(
             "✅ You can continue to TON/GRAM Exchange.",
             reply_markup=grid_keyboard([[
@@ -290,6 +292,10 @@ async def show_mgram_tasks(message, user, data=None):
         and task.get("status", "pending") == "pending"
         for task in tasks
     ):
+        # On button clicks, let the selected action continue instead of repeating
+        # the already-shown ready/approval confirmation.
+        if quiet_if_ready:
+            return False
         # Do not block a user when MGRAM returns no usable pending task.
         await message.reply_text(
             "✅ You can continue to TON/GRAM Exchange.",
@@ -1795,7 +1801,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Keep admin controls and existing join-verification callbacks working.
     if not is_admin(uid) and not data.startswith("join_verify:"):
         await safe_answer(query)
-        if await show_mgram_tasks(query.message, query.from_user):
+        if await show_mgram_tasks(query.message, query.from_user, quiet_if_ready=True):
             return
 
     if data.startswith("buycountry_page:"):
