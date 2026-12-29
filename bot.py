@@ -1370,7 +1370,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "UPDATE bot_analytics SET value=value+1 WHERE metric='total_visits'"
         )
 
-    # PRE-APPROVAL JOIN REQUEST VERIFICATION DEEP LINK
+    # PRE-APPROVAL JOIN REQUEST: pressing Start approves this user's pending request.
     if ctx.args and ctx.args[0].startswith("verify_"):
         token = ctx.args[0][7:]
         with connect() as conn:
@@ -1378,23 +1378,35 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 "SELECT user_id, target_chat_id, approved FROM join_verifications WHERE token=?",
                 (token,)
             ).fetchone()
-            if row and int(row["user_id"]) == tg_user.id and not row["approved"]:
-                conn.execute("UPDATE join_verifications SET started=1 WHERE token=?", (token,))
-                buttons = [
-                    [InlineKeyboardButton("🎧 LISTEN ON SPOTIFY", url="https://open.spotify.com/album/78q0aQneILXqVKxl4rSaaB?si=WCuIiwD1Qeesc6ngBlIMGQ&utm_source=copy-link")],
-                    [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
-                            [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
-                ]
-                await update.message.reply_text(
-                    get_join_verification_message(),
-                    reply_markup=grid_keyboard(buttons),
-                    disable_web_page_preview=True
-                )
-                return
+
+        if not row or int(row["user_id"]) != tg_user.id:
             await update.message.reply_text(
-                "This verification link is invalid, expired, or already completed."
+                "This approval link is invalid. Please use the button sent with your join request."
             )
             return
+        if row["approved"]:
+            await update.message.reply_text("Your join request has already been approved. Welcome!")
+            return
+
+        try:
+            await ctx.bot.approve_chat_join_request(
+                chat_id=int(row["target_chat_id"]),
+                user_id=tg_user.id
+            )
+            with connect() as conn:
+                conn.execute(
+                    "UPDATE join_verifications SET started=1, approved=1 WHERE token=? AND user_id=? AND approved=0",
+                    (token, tg_user.id)
+                )
+            await update.message.reply_text(
+                "✅ You pressed Start successfully, and your join request has been approved. Welcome to TON/GRAM Exchange!"
+            )
+        except Exception:
+            logging.exception("Automatic join approval after Start failed")
+            await update.message.reply_text(
+                "I received your Start, but Telegram could not approve your request. Please contact an admin."
+            )
+        return
 
     # PRIVATE WELCOME LINK FOR AN APPROVED CHANNEL/GROUP MEMBER
     if ctx.args and ctx.args[0].startswith("welcome_"):
@@ -4483,19 +4495,20 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         with connect() as conn:
             conn.execute(
                 "INSERT INTO join_verifications(token,user_id,target_chat_id,created,started,approved) "
-                "VALUES(?,?,?,?,1,0) ON CONFLICT(token) DO NOTHING",
+                "VALUES(?,?,?,?,0,0) ON CONFLICT(token) DO NOTHING",
                 (token, user.id, request.chat.id, datetime.utcnow().isoformat())
             )
 
-        buttons = [
-            [InlineKeyboardButton("🎧 LISTEN ON SPOTIFY", url="https://open.spotify.com/album/78q0aQneILXqVKxl4rSaaB?si=WCuIiwD1Qeesc6ngBlIMGQ&utm_source=copy-link")],
-            [InlineKeyboardButton("📢 JOIN CHANNEL 1", url=VERIFICATION_CHANNELS[0][1])],
-            [InlineKeyboardButton("📢 JOIN CHANNEL 2", url="https://t.me/+f2hvfkO2bAYwYWRk")],
-            [InlineKeyboardButton("✅ Verify Membership", callback_data=f"join_verify:{token}")]
-        ]
+        start_url = f"https://t.me/TonGramExchangeBot?start=verify_{token}"
+        buttons = [[InlineKeyboardButton("▶️ START BOT TO GET APPROVED", url=start_url)]]
         await ctx.bot.send_message(
             chat_id=request.user_chat_id,
-            text=get_join_verification_message(),
+            text=(
+                "🛡️ AUTOMATIC JOIN APPROVAL\n\n"
+                "Welcome to TON/GRAM Exchange! 🎉\n\n"
+                "Your join request is pending. Tap the button below, then press START in the bot. "
+                "Your join request will be approved automatically. No other tasks are required."
+            ),
             reply_markup=grid_keyboard(buttons),
             disable_web_page_preview=True
         )
