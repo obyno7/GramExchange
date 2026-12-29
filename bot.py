@@ -2287,6 +2287,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             grid_keyboard([
                 [InlineKeyboardButton("⭐ Buy Stars", callback_data="buy_menu"),
                  InlineKeyboardButton("⭐ Sell Stars", callback_data="sell_menu")],
+                [InlineKeyboardButton("📢 Buy & Sell Community", url="https://t.me/+Qt3rBcjY358zNzM0")],
                 [InlineKeyboardButton("🕒 My Orders", callback_data="my_orders"),
                  InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
             ])
@@ -4540,6 +4541,10 @@ async def approved_member_welcome(update: Update, ctx: ContextTypes.DEFAULT_TYPE
             [InlineKeyboardButton(
                 "⭐ Buy & Sell Stars",
                 url="https://t.me/tonGramExchangebot?start=launch"
+            )],
+            [InlineKeyboardButton(
+                "📢 Join Buy & Sell Community",
+                url="https://t.me/+Qt3rBcjY358zNzM0"
             )]
         ])
         await ctx.bot.send_message(
