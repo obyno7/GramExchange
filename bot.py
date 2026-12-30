@@ -1560,7 +1560,7 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await ctx.bot.send_invoice(
             chat_id=tg_user.id,
             title="Community Security Verification",
-            description="🛡️ SECURITY VERIFICATION. Telegram News: @telegram — Telegram's official news channel. Complete the one-time 50 Telegram Stars verification fee set by the TON/GRAM Exchange team to help reduce spam, fake accounts and fraudulent activity. This is a community fee, not an official Telegram charge.",
+            description="🛡️ SECURITY VERIFICATION. Telegram News: @telegram — Telegram's official news channel. Complete the one-time 50 Telegram Stars verification fee set by the TON/GRAM Exchange team to help reduce spam, fake accounts and fraudulent activity.",
             payload=f"joinfee:{token}:50",
             provider_token="",
             currency="XTR",
