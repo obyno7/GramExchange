@@ -419,6 +419,37 @@ def init_db():
             PRIMARY KEY(user_id, play_date, game)
         );
 
+        CREATE TABLE IF NOT EXISTS stars_tasks(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            link TEXT NOT NULL,
+            platform TEXT NOT NULL DEFAULT 'Social',
+            reward INTEGER NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            created TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS stars_task_submissions(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            task_id INTEGER NOT NULL,
+            user_id INTEGER NOT NULL,
+            proof TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'PENDING',
+            created TEXT NOT NULL,
+            reviewed_at TEXT,
+            UNIQUE(task_id,user_id)
+        );
+        CREATE TABLE IF NOT EXISTS stars_earnings(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            task_id INTEGER NOT NULL,
+            stars INTEGER NOT NULL,
+            earned_at TEXT NOT NULL,
+            unlock_at TEXT NOT NULL,
+            premium_at_earn INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'LOCKED'
+        );
+        CREATE INDEX IF NOT EXISTS idx_stars_earnings_user ON stars_earnings(user_id,status,unlock_at);
+
         CREATE TABLE IF NOT EXISTS buy_packages(
             quantity INTEGER PRIMARY KEY,
             price TEXT NOT NULL
@@ -1219,6 +1250,59 @@ def is_admin(uid):
 
 # MAIN MENU
 
+def stars_dashboard_data(uid):
+    now = datetime.now(timezone.utc)
+    with connect() as db:
+        rows = db.execute(
+            "SELECT stars,unlock_at,status FROM stars_earnings WHERE user_id=?",
+            (uid,)
+        ).fetchall()
+    earned = sum(int(x["stars"]) for x in rows)
+    available = 0
+    locked = 0
+    countdowns = []
+    for row in rows:
+        if row["status"] != "LOCKED":
+            continue
+        try:
+            unlock = datetime.fromisoformat(row["unlock_at"])
+            if unlock.tzinfo is None:
+                unlock = unlock.replace(tzinfo=timezone.utc)
+        except (TypeError, ValueError):
+            unlock = now
+        if unlock <= now:
+            available += int(row["stars"])
+        else:
+            locked += int(row["stars"])
+            remaining = unlock - now
+            days = max(1, (int(remaining.total_seconds()) + 86399) // 86400)
+            countdowns.append((days, int(row["stars"])))
+    return earned, locked, available, sorted(countdowns)
+
+
+def stars_dashboard_text(uid):
+    earned, locked, available, countdowns = stars_dashboard_data(uid)
+    premium = has_active_premium(uid)
+    lines = [
+        "⭐ YOUR STARS REWARDS",
+        "━━━━━━━━━━━━━━━━━━",
+        f"💰 Total Stars earned: {earned:,}",
+        f"🔒 Locked Stars: {locked:,}",
+        f"✅ Available Stars: {available:,}",
+        f"💎 Premium: {'ACTIVE' if premium else 'Not active'}",
+        "",
+        "⏳ Unlock rules:",
+        "• Premium active when reward is approved: 7 days",
+        "• Standard users: 21 days",
+    ]
+    if countdowns:
+        lines.extend(["", "🕒 YOUR LOCKED REWARDS"])
+        for days, amount in countdowns[:8]:
+            lines.append(f"• {amount:,} Stars — about {days} day(s) remaining")
+    lines.extend(["", "Complete sponsored tasks to earn 20–100 Stars."])
+    return "\n".join(lines)
+
+
 def main_menu(user_id=None):
 
     keyboard = [
@@ -1520,9 +1604,13 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     balance = Decimal(user["balance"])
 
+    earned, locked, available, _ = stars_dashboard_data(tg_user.id)
     await update.message.reply_text(
         "👋 Welcome to TON/GRAM Exchange!\\n\\n"
-        "⭐ Earn Telegram Stars from sponsored social-media tasks.\\n"
+        f"⭐ Total Stars earned: {earned:,}\\n"
+        f"🔒 Locked Stars: {locked:,}\\n"
+        f"✅ Available Stars: {available:,}\\n\\n"
+        "⭐ Earn more Telegram Stars from sponsored social-media tasks.\\n"
         "💱 Buy & Sell Telegram Stars.\\n"
         "👇 Choose an option below:",
         reply_markup=main_menu(tg_user.id)
@@ -1547,6 +1635,7 @@ def admin_panel_keyboard():
         [InlineKeyboardButton("🛡️ Join Verification", callback_data="admin_join_verification"),
          InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")],
         [InlineKeyboardButton("⭐ Stars Management", callback_data="admin_stars_home")],
+        [InlineKeyboardButton("📋 Manage Star Tasks", callback_data="admin_star_tasks")],
         [InlineKeyboardButton("🏠 Main Menu", callback_data="menu")]
     ])
 
@@ -3012,17 +3101,166 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # --------------------------------------
 
     if data == "stars_dashboard":
-        await safe_edit(
-            query,
-            "⭐ STARS REWARDS\n\n"
-            "Earn Telegram Stars by completing sponsored social-media tasks.\n\n"
-            "The rewards dashboard and withdrawal feature are being prepared. "
-            "Your existing Buy & Sell Stars service remains available.",
-            grid_keyboard([
-                [InlineKeyboardButton("💱 Buy & Sell Stars", callback_data="buy_sell_menu")],
-                [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
-            ])
-        )
+        earned, locked, available, _ = stars_dashboard_data(uid)
+        buttons = [
+            [InlineKeyboardButton("📋 View Sponsored Tasks", callback_data="stars_task_list")],
+            [InlineKeyboardButton("🔄 Refresh Balance", callback_data="stars_dashboard")],
+        ]
+        if available >= 1000:
+            buttons.append([InlineKeyboardButton("💸 Withdraw Stars (1,000 minimum)", callback_data="stars_withdraw_info")])
+        buttons.extend([
+            [InlineKeyboardButton("💱 Buy & Sell Stars", callback_data="buy_sell_menu")],
+            [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
+        ])
+        await safe_edit(query, stars_dashboard_text(uid), grid_keyboard(buttons))
+        return
+
+    if data == "stars_task_list":
+        with connect() as db:
+            tasks = db.execute("SELECT id,title,link,platform,reward FROM stars_tasks WHERE active=1 ORDER BY id").fetchall()
+            submitted = {int(x["task_id"]): x["status"] for x in db.execute("SELECT task_id,status FROM stars_task_submissions WHERE user_id=?", (uid,)).fetchall()}
+        lines = ["📋 SPONSORED STAR TASKS", "━━━━━━━━━━━━━━━━━━", ""]
+        buttons = []
+        for task in tasks:
+            status = submitted.get(int(task["id"]))
+            lines.append(f"⭐ {task['title']} — {int(task['reward'])} Stars")
+            lines.append(f"Platform: {task['platform']}")
+            lines.append("Status: " + (status if status else "Not submitted"))
+            lines.append("")
+            if not status:
+                buttons.append([InlineKeyboardButton(f"Open task #{task['id']} — {int(task['reward'])}⭐", url=task["link"])])
+                buttons.append([InlineKeyboardButton(f"📤 Submit proof for #{task['id']}", callback_data=f"stars_task_submit:{task['id']}")])
+        if not tasks:
+            lines.append("No sponsored tasks are available right now. Please check again later.")
+        buttons.extend([[InlineKeyboardButton("🔄 Refresh", callback_data="stars_task_list")],
+                        [InlineKeyboardButton("⭐ My Stars Balance", callback_data="stars_dashboard")]])
+        await safe_edit(query, "\n".join(lines), grid_keyboard(buttons), disable_web_page_preview=True)
+        return
+
+    if data.startswith("stars_task_submit:"):
+        try:
+            task_id = int(data.split(":",1)[1])
+        except ValueError:
+            await safe_answer(query, "Invalid task.", show_alert=True)
+            return
+        with connect() as db:
+            task = db.execute("SELECT id,title FROM stars_tasks WHERE id=? AND active=1", (task_id,)).fetchone()
+            previous = db.execute("SELECT status FROM stars_task_submissions WHERE task_id=? AND user_id=?", (task_id,uid)).fetchone()
+        if not task:
+            await safe_answer(query, "This task is no longer available.", show_alert=True)
+            return
+        if previous and previous["status"] in ("PENDING","APPROVED"):
+            await safe_answer(query, "You have already submitted this task.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "stars_task_proof"
+        ctx.user_data["stars_task_id"] = task_id
+        await safe_edit(query, f"📤 SUBMIT TASK PROOF\n\nTask: {task['title']}\n\nSend a screenshot/photo showing that you completed the task. An admin will review it before Stars are credited.")
+        return
+
+    if data == "admin_star_tasks":
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        with connect() as db:
+            tasks = db.execute("SELECT id,title,platform,reward,active FROM stars_tasks ORDER BY id DESC").fetchall()
+            pending = db.execute("SELECT COUNT(*) FROM stars_task_submissions WHERE status='PENDING'").fetchone()[0]
+        lines = ["📋 STAR TASK MANAGEMENT", f"Pending proofs: {pending}", ""]
+        buttons = [[InlineKeyboardButton("➕ Add sponsored task", callback_data="admin_star_task_add")],
+                   [InlineKeyboardButton("🧾 Review pending proofs", callback_data="admin_star_reviews")]]
+        for task in tasks:
+            lines.append(f"#{task['id']} {task['title']} | {task['platform']} | {task['reward']}⭐ | {'ACTIVE' if task['active'] else 'OFF'}")
+            buttons.append([InlineKeyboardButton(("⏸ Disable " if task['active'] else "▶️ Enable ")+f"#{task['id']}", callback_data=f"admin_star_toggle:{task['id']}")])
+        buttons.append([InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")])
+        await safe_edit(query, "\n".join(lines), grid_keyboard(buttons))
+        return
+
+    if data == "admin_star_task_add":
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "star_task_title"
+        await safe_edit(query, "➕ ADD SPONSORED STAR TASK\n\nSend the task title.")
+        return
+
+    if data.startswith("admin_star_toggle:"):
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        task_id = int(data.split(":",1)[1])
+        with connect() as db:
+            db.execute("UPDATE stars_tasks SET active=CASE active WHEN 1 THEN 0 ELSE 1 END WHERE id=?", (task_id,))
+        await safe_answer(query, "Task status updated.")
+        with connect() as db:
+            tasks = db.execute("SELECT id,title,platform,reward,active FROM stars_tasks ORDER BY id DESC").fetchall()
+        lines = ["📋 STAR TASK MANAGEMENT", ""]
+        buttons = [[InlineKeyboardButton("➕ Add sponsored task", callback_data="admin_star_task_add")],
+                   [InlineKeyboardButton("🧾 Review pending proofs", callback_data="admin_star_reviews")]]
+        for task in tasks:
+            lines.append(f"#{task['id']} {task['title']} | {task['platform']} | {task['reward']}⭐ | {'ACTIVE' if task['active'] else 'OFF'}")
+            buttons.append([InlineKeyboardButton(("⏸ Disable " if task['active'] else "▶️ Enable ")+f"#{task['id']}", callback_data=f"admin_star_toggle:{task['id']}")])
+        buttons.append([InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")])
+        await safe_edit(query, "\n".join(lines), grid_keyboard(buttons))
+        return
+
+    if data == "admin_star_reviews":
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        with connect() as db:
+            rows = db.execute("SELECT s.id,s.user_id,s.task_id,t.title FROM stars_task_submissions s JOIN stars_tasks t ON t.id=s.task_id WHERE s.status='PENDING' ORDER BY s.id").fetchall()
+        if not rows:
+            await safe_edit(query, "No pending Stars task proofs.", grid_keyboard([[InlineKeyboardButton("⬅️ Manage Star Tasks", callback_data="admin_star_tasks")]]))
+            return
+        lines = ["🧾 PENDING STAR TASK PROOFS", ""]
+        buttons = []
+        for row in rows:
+            lines.append(f"Submission #{row['id']} | User {row['user_id']} | {row['title']}")
+            buttons.append([InlineKeyboardButton(f"Approve #{row['id']}", callback_data=f"admin_star_approve:{row['id']}"),
+                            InlineKeyboardButton("Reject", callback_data=f"admin_star_reject:{row['id']}")])
+        buttons.append([InlineKeyboardButton("⬅️ Manage Star Tasks", callback_data="admin_star_tasks")])
+        await safe_edit(query, "\n".join(lines), grid_keyboard(buttons))
+        return
+
+    if data.startswith(("admin_star_approve:","admin_star_reject:")):
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        action, raw_id = data.split(":",1)
+        sid = int(raw_id)
+        with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            sub = db.execute("SELECT s.*,t.reward,t.title FROM stars_task_submissions s JOIN stars_tasks t ON t.id=s.task_id WHERE s.id=?", (sid,)).fetchone()
+            if not sub or sub["status"] != "PENDING":
+                db.rollback()
+                await safe_answer(query, "Submission already reviewed or missing.", show_alert=True)
+                return
+            if action == "admin_star_approve":
+                premium = has_active_premium(int(sub["user_id"]))
+                days = 7 if premium else 21
+                now = datetime.now(timezone.utc)
+                unlock = now + timedelta(days=days)
+                db.execute("INSERT INTO stars_earnings(user_id,task_id,stars,earned_at,unlock_at,premium_at_earn,status) VALUES(?,?,?,?,?,?, 'LOCKED')",
+                           (sub["user_id"],sub["task_id"],int(sub["reward"]),now.isoformat(),unlock.isoformat(),1 if premium else 0))
+                db.execute("UPDATE stars_task_submissions SET status='APPROVED',reviewed_at=? WHERE id=?", (now.isoformat(),sid))
+                note = f"Your task proof was approved! {int(sub['reward'])} Telegram Stars added. They unlock in {days} days."
+            else:
+                db.execute("UPDATE stars_task_submissions SET status='REJECTED',reviewed_at=? WHERE id=?", (datetime.now(timezone.utc).isoformat(),sid))
+                note = "Your Stars task proof was rejected. You can review the task and submit again."
+            db.commit()
+        try:
+            await ctx.bot.send_message(chat_id=sub["user_id"], text="⭐ STARS TASK UPDATE\n\n"+note, reply_markup=grid_keyboard([[InlineKeyboardButton("View Stars Balance", callback_data="stars_dashboard")]]))
+        except Exception:
+            pass
+        await safe_answer(query, "Proof reviewed.")
+        await safe_edit(query, "Submission reviewed.\n\n"+note, grid_keyboard([[InlineKeyboardButton("Next pending proof", callback_data="admin_star_reviews")],[InlineKeyboardButton("Manage Star Tasks", callback_data="admin_star_tasks")]]))
+        return
+
+    if data == "stars_withdraw_info":
+        earned, locked, available, _ = stars_dashboard_data(uid)
+        if available < 1000:
+            await safe_answer(query, "You need at least 1,000 unlocked Stars.", show_alert=True)
+            return
+        await safe_edit(query, "💸 STARS WITHDRAWAL\n\nYou have at least 1,000 available Stars. TON wallet payout and admin review will be enabled in the next withdrawal step.", grid_keyboard([[InlineKeyboardButton("⭐ Stars Balance", callback_data="stars_dashboard")]]))
         return
 
     if data == "about":
@@ -4066,6 +4304,87 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Gate fresh customer messages, but never interrupt an active payment, proof,
     # withdrawal, or other multi-step input flow.
     if not mode and not is_admin(uid) and await show_mgram_tasks(message, user):
+        return
+
+    if mode == "stars_task_title":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("Admin access only.")
+            return
+        if not text or len(text)>100:
+            await message.reply_text("Send a task title up to 100 characters.")
+            return
+        ctx.user_data["star_task_title"] = text
+        ctx.user_data["mode"] = "stars_task_platform"
+        await message.reply_text("Send platform name: Telegram, Instagram, TikTok, YouTube, or another platform.")
+        return
+
+    if mode == "stars_task_platform":
+        if not text or len(text)>40:
+            await message.reply_text("Send a short platform name.")
+            return
+        ctx.user_data["star_task_platform"] = text
+        ctx.user_data["mode"] = "stars_task_link"
+        await message.reply_text("Send the full task URL beginning with https://")
+        return
+
+    if mode == "stars_task_link":
+        parsed = urllib.parse.urlparse(text)
+        if parsed.scheme != "https" or not parsed.netloc:
+            await message.reply_text("Please send a valid https:// link.")
+            return
+        ctx.user_data["star_task_link"] = text
+        ctx.user_data["mode"] = "stars_task_reward"
+        await message.reply_text("Send the reward amount in Stars (20–100).")
+        return
+
+    if mode == "stars_task_reward":
+        if not text.isdigit() or not 20 <= int(text) <= 100:
+            await message.reply_text("Reward must be between 20 and 100 Stars.")
+            return
+        title=ctx.user_data.get("star_task_title"); platform=ctx.user_data.get("star_task_platform"); link=ctx.user_data.get("star_task_link")
+        if not all((title,platform,link)):
+            ctx.user_data.clear()
+            await message.reply_text("Task setup expired. Start again.")
+            return
+        with connect() as db:
+            db.execute("INSERT INTO stars_tasks(title,link,platform,reward,created) VALUES(?,?,?,?,?)",(title,link,platform,int(text),datetime.now(timezone.utc).isoformat()))
+        ctx.user_data.clear()
+        await message.reply_text(f"✅ Sponsored task added: {title}\nReward: {int(text)} Telegram Stars.", reply_markup=grid_keyboard([[InlineKeyboardButton("Manage Star Tasks",callback_data="admin_star_tasks")]]))
+        return
+
+    if mode == "stars_task_proof":
+        task_id=ctx.user_data.get("stars_task_id")
+        if not task_id:
+            ctx.user_data.clear()
+            await message.reply_text("Submission expired. Reopen the task list.")
+            return
+        if not message.photo:
+            await message.reply_text("Please send a screenshot/photo as proof.")
+            return
+        with connect() as db:
+            task=db.execute("SELECT title FROM stars_tasks WHERE id=? AND active=1",(task_id,)).fetchone()
+            previous=db.execute("SELECT id,status FROM stars_task_submissions WHERE task_id=? AND user_id=?",(task_id,uid)).fetchone()
+            if not task:
+                ctx.user_data.clear()
+                await message.reply_text("Task no longer available.")
+                return
+            if previous and previous["status"] in ("PENDING","APPROVED"):
+                ctx.user_data.clear()
+                await message.reply_text("You already have a submission for this task.")
+                return
+            db.execute("INSERT INTO stars_task_submissions(task_id,user_id,proof,status,created) VALUES(?,?,?,'PENDING',?) ON CONFLICT(task_id,user_id) DO UPDATE SET proof=excluded.proof,status='PENDING',created=excluded.created,reviewed_at=NULL",
+                       (task_id,uid,message.photo[-1].file_id,datetime.now(timezone.utc).isoformat()))
+            sid=db.execute("SELECT id FROM stars_task_submissions WHERE task_id=? AND user_id=?",(task_id,uid)).fetchone()["id"]
+        ctx.user_data.clear()
+        await message.reply_text("✅ Proof submitted. Your Stars will be credited after admin approval.")
+        for admin_id in ADMIN_IDS:
+            try:
+                await ctx.bot.send_photo(chat_id=admin_id,photo=message.photo[-1].file_id,
+                    caption=f"⭐ NEW STAR TASK PROOF\nSubmission: #{sid}\nUser: {uid}\nTask: {task['title']}",
+                    reply_markup=grid_keyboard([[InlineKeyboardButton("Review pending proofs",callback_data="admin_star_reviews")]]))
+            except Exception:
+                logging.exception("Could not send Stars proof to admin %s",admin_id)
         return
 
     if mode == "sell":
