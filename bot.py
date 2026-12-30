@@ -3377,7 +3377,23 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if available < 1000:
             await safe_answer(query, "You need at least 1,000 unlocked Stars.", show_alert=True)
             return
-        await safe_edit(query, "💸 STARS WITHDRAWAL\n\nYou have at least 1,000 available Stars. TON wallet payout and admin review will be enabled in the next withdrawal step.", grid_keyboard([[InlineKeyboardButton("⭐ Stars Balance", callback_data="stars_dashboard")]]))
+        premium_text = "💎 Premium status: ACTIVE\\n" if has_active_premium(uid) else "💎 Premium status: NOT ACTIVE\\n"
+        await safe_edit(
+            query,
+            "💸 STARS WITHDRAWAL\\n"
+            "━━━━━━━━━━━━━━━━━━\\n\\n"
+            f"⭐ Available Stars: {available:,}\\n"
+            f"{premium_text}\\n"
+            "Premium gives newly approved task rewards a 7-day unlock period instead of 21 days. "
+            "It does not unlock Stars that are already waiting, and it does not guarantee withdrawal approval.\\n\\n"
+            "💎 12-month Premium: 300 Telegram Stars or the TON equivalent. "
+            "An admin still reviews withdrawal requests.",
+            grid_keyboard([
+                [InlineKeyboardButton("💎 Get / Renew Premium", callback_data="withdraw_premium:stars")],
+                [InlineKeyboardButton("💎 Pay Premium with TON", callback_data="withdraw_premium:ton")],
+                [InlineKeyboardButton("⭐ Stars Balance", callback_data="stars_dashboard")]
+            ])
+        )
         return
 
     if data == "about":
