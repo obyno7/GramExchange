@@ -1606,12 +1606,12 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     earned, locked, available, _ = stars_dashboard_data(tg_user.id)
     await update.message.reply_text(
-        "👋 Welcome to TON/GRAM Exchange!\\n\\n"
-        f"⭐ Total Stars earned: {earned:,}\\n"
-        f"🔒 Locked Stars: {locked:,}\\n"
-        f"✅ Available Stars: {available:,}\\n\\n"
-        "⭐ Earn more Telegram Stars from sponsored social-media tasks.\\n"
-        "💱 Buy & Sell Telegram Stars.\\n"
+        "👋 Welcome to TON/GRAM Exchange!\n\n"
+        f"⭐ Total Stars earned: {earned:,}\n"
+        f"🔒 Locked Stars: {locked:,}\n"
+        f"✅ Available Stars: {available:,}\n\n"
+        "⭐ Earn more Telegram Stars from sponsored social-media tasks.\n"
+        "💱 Buy & Sell Telegram Stars.\n"
         "👇 Choose an option below:",
         reply_markup=main_menu(tg_user.id)
     )
