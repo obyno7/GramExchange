@@ -1569,6 +1569,43 @@ def admin_panel_keyboard():
     ])
 
 
+async def chatcheck_command(update, ctx):
+    """Privately inspect configured Telegram chats using the bot's own API access."""
+    user = update.effective_user
+    if not user or not is_admin(user.id):
+        await update.effective_message.reply_text("⛔ Admin access only.")
+        return
+
+    bot_user = await ctx.bot.get_me()
+    lines = ["🔎 TELEGRAM CHAT ACCESS CHECK", ""]
+    for chat_id in sorted(ALL_TON_GRAM_CHAT_IDS):
+        try:
+            chat = await ctx.bot.get_chat(chat_id)
+            try:
+                member = await ctx.bot.get_chat_member(chat_id, bot_user.id)
+                status = member.status
+            except Exception as exc:
+                status = f"Could not verify ({type(exc).__name__})"
+            title = getattr(chat, "title", None) or getattr(chat, "full_name", None) or "No title returned"
+            username = getattr(chat, "username", None)
+            lines.extend([
+                f"✅ {title}",
+                f"ID: {chat.id}",
+                f"Type: {chat.type}",
+                f"Username: @{username}" if username else "Username: private / not set",
+                f"Bot status: {status}",
+                ""
+            ])
+        except Exception as exc:
+            lines.extend([
+                f"❌ Chat ID: {chat_id}",
+                f"Telegram lookup failed: {type(exc).__name__}: {str(exc)[:180]}",
+                ""
+            ])
+
+    await update.effective_message.reply_text("\\n".join(lines))
+
+
 async def admin_command(update, ctx):
 
     if not is_admin(update.effective_user.id):
@@ -4853,6 +4890,7 @@ def main():
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("admin", admin_command))
+    app.add_handler(CommandHandler("chatcheck", chatcheck_command))
     app.add_handler(CommandHandler("orders", orders_command))
     app.add_handler(CommandHandler("transactions", transactions_command))
     app.add_handler(CommandHandler("help", help_command))
