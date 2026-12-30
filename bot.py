@@ -108,6 +108,85 @@ PAYMENT_INFO = os.getenv(
 
 TON_RECEIVING_WALLET = "UQCFfuCpfxLXPfGsUqsFtyA6y9jCm2y89b6T4E2o8EdiXgT5"
 
+# ==========================================
+# MGRAM SPONSOR TASK GATE
+# ==========================================
+
+MGRAM_API_KEY = os.getenv("MGRAM_API_KEY", "").strip()
+MGRAM_API_BASE = "https://api.mgram.biz"
+
+def _mgram_request_sync(path, payload):
+    if not MGRAM_API_KEY:
+        logging.warning("MGRAM_API_KEY is not configured; allowing the user through.")
+        return {"skip": True}
+    request = urllib.request.Request(
+        MGRAM_API_BASE + path,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {MGRAM_API_KEY}",
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            body = json.loads(response.read().decode("utf-8"))
+        return body.get("data") or {"skip": True}
+    except Exception as exc:
+        # MGRAM instructs bots to fail open on API errors/timeouts.
+        logging.warning("MGRAM request %s failed; allowing user through: %s", path, exc)
+        return {"skip": True}
+
+
+async def mgram_request(path, user, extra=None):
+    payload = {
+        "user_id": user.id,
+        "language_code": getattr(user, "language_code", None) or "en",
+        "first_name": getattr(user, "first_name", "") or "",
+        "username": getattr(user, "username", None),
+    }
+    if extra:
+        payload.update(extra)
+    return await asyncio.to_thread(_mgram_request_sync, path, payload)
+
+
+def mgram_tasks_keyboard(data):
+    rows = []
+    for task in data.get("tasks", []):
+        if task.get("status", "pending") != "pending":
+            continue
+        label = str(task.get("button_text") or "Open task")[:64]
+        link = task.get("link")
+        if isinstance(link, str) and link.startswith(("https://", "http://")):
+            rows.append([InlineKeyboardButton(label, url=link)])
+    rows.append([InlineKeyboardButton("✅ Check", callback_data="mgram:check")])
+    return grid_keyboard(rows, columns=1)
+
+
+async def show_mgram_tasks(message, data):
+    await message.reply_text(
+        "🎁 <b>You're one step away!</b>\n\n"
+        "Complete the sponsor tasks below to continue using TON/GRAM EXCHANGE. "
+        "You could be our next lucky winner! 🍀\n\n"
+        "After completing the tasks, tap <b>Check</b>.",
+        reply_markup=mgram_tasks_keyboard(data),
+        parse_mode="HTML",
+        disable_web_page_preview=True,
+    )
+
+
+async def mgram_gate_user(user, message):
+    # Admins retain access to manage the bot if MGRAM is unavailable or misconfigured.
+    if is_admin(user.id):
+        return True
+    data = await mgram_request("/tasks", user)
+    if data.get("skip", True):
+        return True
+    await show_mgram_tasks(message, data)
+    return False
+
+
 def fetch_ton_usd_price():
     """Fetch the current TON/USD price from CoinGecko's public API."""
     url = "https://api.coingecko.com/api/v3/simple/price?ids=the-open-network&vs_currencies=usd"
@@ -1327,6 +1406,10 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     if ctx.args and ctx.args[0] == "launch":
         ctx.user_data.pop("mode", None)
 
+    # Ask MGRAM for sponsor tasks before showing the normal bot menu.
+    if not await mgram_gate_user(tg_user, update.message):
+        return
+
     # REFERRAL SYSTEM
 
     if ctx.args and ctx.args[0].startswith("ref_"):
@@ -1598,6 +1681,39 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     data = query.data
 
     ensure_user(query.from_user)
+
+    # MGRAM task check callback: only unlock access when the API returns skip=true.
+    if data == "mgram:check":
+        await safe_answer(query)
+        checked = await mgram_request("/tasks/check", query.from_user)
+        if checked.get("skip", True):
+            try:
+                await query.edit_message_text(
+                    "✅ <b>All sponsor tasks completed!</b>\n\n"
+                    "Your TON/GRAM EXCHANGE access is now open. Welcome! 🎉",
+                    parse_mode="HTML",
+                    reply_markup=main_menu(uid),
+                )
+            except Exception:
+                await query.message.reply_text(
+                    "✅ All sponsor tasks completed! Your access is now open. 🎉",
+                    reply_markup=main_menu(uid),
+                )
+        else:
+            await safe_answer(query, "Some tasks are still pending. Please complete them and check again.", show_alert=True)
+            try:
+                await query.edit_message_reply_markup(reply_markup=mgram_tasks_keyboard(checked))
+            except Exception:
+                pass
+        return
+
+    # Gate normal users' menu actions until MGRAM confirms completion.
+    if not is_admin(uid):
+        gate_data = await mgram_request("/tasks", query.from_user)
+        if not gate_data.get("skip", True):
+            await safe_answer(query)
+            await show_mgram_tasks(query.message, gate_data)
+            return
 
     if data.startswith("buycountry_page:"):
         page = max(0, int(data.split(":", 1)[1]))
@@ -3719,6 +3835,10 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     text = message.text.strip() if message.text else ""
 
     ensure_user(user)
+
+    # Ask for sponsor tasks whenever a user sends a message, before processing it.
+    if not await mgram_gate_user(user, message):
+        return
 
     mode = ctx.user_data.get("mode")
 
