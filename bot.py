@@ -4476,6 +4476,60 @@ async def starsbalance_command(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
+# ADMIN CHANNEL/GROUP USAGE STATISTICS
+# ==========================================
+
+async def channelstats_command(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    if not update.effective_user or not is_admin(update.effective_user.id):
+        await update.effective_message.reply_text("⛔ Admin access only.")
+        return
+
+    try:
+        with connect() as db:
+            total = db.execute("SELECT COUNT(*) FROM bot_chats").fetchone()[0]
+            present = db.execute("SELECT COUNT(*) FROM bot_chats WHERE is_present=1").fetchone()[0]
+            removed = db.execute("SELECT COUNT(*) FROM bot_chats WHERE is_present=0").fetchone()[0]
+            dates = db.execute(
+                "SELECT MIN(first_seen_at), MAX(last_update_at) FROM bot_chats"
+            ).fetchone()
+            recent = db.execute(
+                "SELECT title, chat_type, status, first_seen_at, last_update_at "
+                "FROM bot_chats ORDER BY last_update_at DESC LIMIT 5"
+            ).fetchall()
+
+        oldest = dates[0] or "Not available"
+        newest = dates[1] or "Not available"
+        lines = [
+            "📊 BOT CHANNEL/GROUP STATISTICS",
+            "━━━━━━━━━━━━━━━━━━",
+            f"Total recorded chats: {total}",
+            f"Currently present: {present}",
+            f"Removed: {removed}",
+            f"Oldest recorded: {oldest}",
+            f"Latest update: {newest}",
+            "",
+            "🕘 RECENT RECORDS"
+        ]
+        for row in recent:
+            title = (row["title"] or "Untitled chat").replace("\\n", " ")[:60]
+            lines.append(
+                f"• {title} ({row['chat_type']}, {row['status']})\\n"
+                f"  First: {row['first_seen_at']}\\n  Updated: {row['last_update_at']}"
+            )
+        if not recent:
+            lines.append("No channel or group records have been captured yet.")
+        lines.extend([
+            "",
+            "Note: these are records captured by the bot's membership tracker. "
+            "Telegram does not provide a complete history from before tracking began."
+        ])
+        await update.effective_message.reply_text("\\n".join(lines))
+    except Exception:
+        logging.exception("Could not retrieve bot channel statistics")
+        await update.effective_message.reply_text("⚠️ Could not read channel statistics. Please try again later.")
+
+
+# ==========================================
 # ADMIN BROADCAST COMMAND
 # ==========================================
 
@@ -4805,6 +4859,7 @@ def main():
     app.add_handler(CommandHandler("support", support_command))
     app.add_handler(CommandHandler("starsbalance", starsbalance_command))
     app.add_handler(CommandHandler("broadcast", broadcast_command))
+    app.add_handler(CommandHandler("channelstats", channelstats_command))
     app.add_handler(ChatJoinRequestHandler(join_request_handler))
     app.add_handler(ChatMemberHandler(approved_member_welcome, ChatMemberHandler.CHAT_MEMBER))
     app.add_handler(ChatMemberHandler(track_bot_chat_membership, ChatMemberHandler.MY_CHAT_MEMBER))
