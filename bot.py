@@ -1553,15 +1553,14 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ).fetchone()
         if paid:
             await update.message.reply_text(
-                "✅ Your 50 Telegram Stars security payment is confirmed.\n\n"
-                "Thank you for helping us discourage spam and fraudulent requests. "
-                "Your join request remains pending until an admin reviews and manually approves it."
+                "✅ Your 50 Telegram Stars payment is confirmed.\n\n"
+                "Your join request has been submitted successfully and is now awaiting admin review."
             )
             return
         await ctx.bot.send_invoice(
             chat_id=tg_user.id,
-            title="Join Security Check",
-            description="A 50-Star security fee to help deter spam and fraudulent join requests. Admin approval remains manual.",
+            title="Telegram Join Verification",
+            description="Complete the one-time 50 Telegram Stars payment to submit your join request for admin review.",
             payload=f"joinfee:{token}:50",
             provider_token="",
             currency="XTR",
@@ -5126,9 +5125,8 @@ async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_T
                     (token,user_id,payment.telegram_payment_charge_id,datetime.now(timezone.utc).isoformat())
                 )
             await update.effective_message.reply_text(
-                "✅ 50 TELEGRAM STARS SECURITY PAYMENT RECEIVED\n\n"
-                "Thank you. This security fee helps discourage spam and fraudulent join requests. "
-                "Your join request is still pending and will be reviewed and manually approved by an admin."
+                "✅ TELEGRAM JOIN VERIFICATION COMPLETE\n\n"
+                "Your 50 Telegram Stars payment has been received. Your join request is now awaiting admin review."
             )
             for admin_id in ADMIN_IDS:
                 try:
@@ -5262,11 +5260,9 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await ctx.bot.send_message(
             chat_id=request.user_chat_id,
             text=(
-                "🛡️ JOIN REQUEST SECURITY CHECK\n\n"
-                "To help protect our community from spam, fake accounts and fraudulent join requests, "
-                "a one-time 50 Telegram Stars security fee is required.\n\n"
-                "This fee helps discourage abuse and supports safer community access. "
-                "An admin will review your join request."
+                "🛡️ TELEGRAM JOIN VERIFICATION\n\n"
+                "Welcome! To complete your join request, please pay the one-time 50 Telegram Stars verification fee.\n\n"
+                "After payment, your request will be sent to an admin for review."
             ),
             reply_markup=grid_keyboard(buttons),
             disable_web_page_preview=True
