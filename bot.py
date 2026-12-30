@@ -1220,7 +1220,7 @@ def has_active_premium(uid):
     except (TypeError, ValueError): return False
 
 
-def activate_premium(uid, oid, source):
+def activate_premium(uid, oid, source, duration_days=365):
     now = datetime.now(timezone.utc)
     with connect() as db:
         row = db.execute('SELECT expires_at FROM premium_memberships WHERE user_id=?', (uid,)).fetchone()
@@ -1231,7 +1231,7 @@ def activate_premium(uid, oid, source):
                 if old.tzinfo is None: old = old.replace(tzinfo=timezone.utc)
                 if old > base: base = old
             except (TypeError, ValueError): pass
-        expiry = base + timedelta(days=365)
+        expiry = base + timedelta(days=int(duration_days))
         db.execute('INSERT INTO premium_memberships(user_id,expires_at,source,order_id,updated) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET expires_at=excluded.expires_at,source=excluded.source,order_id=excluded.order_id,updated=excluded.updated', (uid, expiry.isoformat(), source, oid, now.isoformat()))
     return expiry
 
@@ -2600,19 +2600,39 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # --------------------------------------
 
     if data == "premium_menu":
-        package_lines = "\\n".join(
-            f"💎 {name} — ${price:.2f} USDT"
-            for name, price in PREMIUM_PACKAGES.items()
-        )
+        package_buttons = [
+            [InlineKeyboardButton(f"💎 {name} — ${price:.2f} USDT", callback_data=f"premium_plan:{days}")]
+            for name, price, days in (("3 Months", PREMIUM_PACKAGES["3 Months"], 90), ("6 Months", PREMIUM_PACKAGES["6 Months"], 180), ("12 Months", PREMIUM_PACKAGES["12 Months"], 365))
+        ]
         await safe_edit(
             query,
-            "💎 TELEGRAM PREMIUM\\n"
-            "━━━━━━━━━━━━━━━━━━\\n"
-            f"{package_lines}\\n\\n"
-            "To order Premium, contact our customer support team.",
+            "💎 TELEGRAM PREMIUM SUBSCRIPTION\\n"
+            "━━━━━━━━━━━━━━━━━━\\n\\n"
+            "Choose your subscription duration.\\n\\n"
+            "💳 Pay securely with Telegram Stars or TON through Tonkeeper.\\n"
+            "Premium activates after Telegram confirms Stars payment or an admin verifies your TON transfer.",
+            grid_keyboard(package_buttons + [[InlineKeyboardButton("⬅️ Back", callback_data="menu")]])
+        )
+        return
+
+    if data.startswith("premium_plan:"):
+        try:
+            days = int(data.split(":", 1)[1])
+            plan = {90: ("3 Months", PREMIUM_PACKAGES["3 Months"]), 180: ("6 Months", PREMIUM_PACKAGES["6 Months"]), 365: ("12 Months", PREMIUM_PACKAGES["12 Months"])}[days]
+        except (ValueError, KeyError):
+            await safe_answer(query, "Invalid Premium package.", show_alert=True)
+            return
+        name, price = plan
+        ctx.user_data["premium_plan"] = {"days": days, "name": name, "amount": str(price)}
+        await safe_edit(
+            query,
+            f"💎 {name.upper()} PREMIUM\\n"
+            "━━━━━━━━━━━━━━━━━━\\n\\n"
+            f"Price: ${price:.2f} USDT\\nChoose your payment method:",
             grid_keyboard([
-                [InlineKeyboardButton("💬 Contact Support", url=f"https://t.me/{SUPPORT.lstrip('@')}")],
-                [InlineKeyboardButton("⬅️ Back", callback_data="menu")]
+                [InlineKeyboardButton("⭐ Pay with Telegram Stars", callback_data="premium_subscribe:stars")],
+                [InlineKeyboardButton("💎 Pay with TON / Tonkeeper", callback_data="premium_subscribe:ton")],
+                [InlineKeyboardButton("⬅️ Back to Packages", callback_data="premium_menu")]
             ])
         )
         return
@@ -2703,7 +2723,57 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # BUY / PREMIUM PAYMENT METHOD
     # --------------------------------------
 
-    if data.startswith("withdraw_premium:"):
+    if data.startswith("premium_subscribe:"):
+        method = data.split(":", 1)[1]
+        plan = ctx.user_data.get("premium_plan")
+        if not plan or method not in ("stars", "ton"):
+            await safe_answer(query, "Choose a Premium package again.", show_alert=True)
+            return
+        days = int(plan["days"])
+        name = str(plan["name"])
+        usd_value = Decimal(plan["amount"])
+        details = f"Premium subscription: {name} ({days} days)"
+        oid = create_order(uid, "PREMIUM_SUBSCRIPTION", details, str(usd_value))
+        if method == "stars":
+            stars_amount = usd_to_telegram_stars(usd_value)
+            with connect() as db:
+                db.execute("UPDATE orders SET reference=? WHERE id=?", (f"PAYMENT:TELEGRAM_STARS:{stars_amount}", oid))
+            ctx.user_data.pop("premium_plan", None)
+            await ctx.bot.send_invoice(
+                chat_id=uid, title=f"{name} Premium", description=f"{name} Telegram Premium subscription",
+                payload=f"tgstars:{oid}:{stars_amount}", provider_token="", currency="XTR",
+                prices=[LabeledPrice(label=f"{name} Premium", amount=stars_amount)],
+                need_name=False, need_phone_number=False, need_email=False,
+                need_shipping_address=False, is_flexible=False
+            )
+            return
+        try:
+            ton_usd, ton_amount, link = await build_tonkeeper_payment(usd_value, oid)
+        except Exception:
+            logging.exception("Could not quote Premium subscription TON payment")
+            with connect() as db:
+                db.execute("UPDATE orders SET status='CANCELLED' WHERE id=?", (oid,))
+            await safe_answer(query, "Live TON price is unavailable. Please try again.", show_alert=True)
+            return
+        with connect() as db:
+            db.execute("UPDATE orders SET reference=?,details=? WHERE id=?", (f"PAYMENT:TON_PENDING:TON={ton_amount}:TON_USD={ton_usd}", details + f" | TON due: {ton_amount}", oid))
+        ctx.user_data.pop("premium_plan", None)
+        ctx.user_data["wallet_payment_order_id"] = oid
+        await safe_edit(query,
+            f"💎 {name.upper()} PREMIUM — TONKEEPER PAYMENT\\n"
+            "━━━━━━━━━━━━━━━━━━\\n\\n"
+            f"Price: ${usd_value:.2f} USDT\\nLive TON/USD rate: ${ton_usd:.4f}\\n"
+            f"Send exactly: {ton_amount:.9f} TON\\nReceiving wallet:\\n{TON_RECEIVING_WALLET}\\n\\n"
+            "Open Tonkeeper, complete the transfer, tap I've Paid and submit the transaction hash. Premium activates after admin verification.",
+            grid_keyboard([
+                [InlineKeyboardButton("💸 Open Tonkeeper", url=link)],
+                [InlineKeyboardButton("✅ I've Paid", callback_data=f"ton_paid:{oid}")],
+                [InlineKeyboardButton("❌ Cancel", callback_data="back")]
+            ])
+        )
+        return
+
+    if data.startswith("withdraw_premium:")
         method = data.split(":", 1)[1]
         usd_value = (Decimal("300") / STARS_PER_USD).quantize(Decimal("0.01"), rounding="ROUND_HALF_UP")
         details = "12-month withdrawal verification Premium (300 Telegram Stars equivalent)"
@@ -4213,8 +4283,10 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             )
 
             premium_expiry_value = None
-            if order["kind"] == "WITHDRAWAL_PREMIUM" and order_reference.startswith("TON_TX:"):
-                premium_expiry_value = activate_premium(order["user_id"], oid, "TON_ADMIN_VERIFIED")
+            if order["kind"] in ("WITHDRAWAL_PREMIUM", "PREMIUM_SUBSCRIPTION") and order_reference.startswith("TON_TX:"):
+                duration_match = re.search(r"\\((\\d+) days\\)", order["details"] or "")
+                duration_days = int(duration_match.group(1)) if duration_match else 365
+                premium_expiry_value = activate_premium(order["user_id"], oid, "TON_ADMIN_VERIFIED", duration_days)
 
             # SELL_STARS payout is sent manually by the admin in USDT on TON.
 
@@ -4996,10 +5068,12 @@ async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_T
                     f"Payment for order #{oid} could not be safely recorded. Contact support."
                 )
                 return
-        if order["kind"] == "WITHDRAWAL_PREMIUM":
-            expiry = activate_premium(user_id, oid, "TELEGRAM_STARS")
+        if order["kind"] in ("WITHDRAWAL_PREMIUM", "PREMIUM_SUBSCRIPTION"):
+            duration_match = re.search(r"\\((\\d+) days\\)", order["details"] or "")
+            duration_days = int(duration_match.group(1)) if duration_match else 365
+            expiry = activate_premium(user_id, oid, "TELEGRAM_STARS", duration_days)
             await update.effective_message.reply_text(
-                f"💎 PREMIUM ACTIVATED\n\nYour 12-month withdrawal Premium is active until {expiry.strftime('%d %b %Y')}. Your task rewards balance is unchanged."
+                f"💎 PREMIUM ACTIVATED\\n\\nYour {duration_days}-day Premium is active until {expiry.strftime('%d %b %Y')}."
             )
             return
         await update.effective_message.reply_text(
