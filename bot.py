@@ -4284,7 +4284,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
             premium_expiry_value = None
             if order["kind"] in ("WITHDRAWAL_PREMIUM", "PREMIUM_SUBSCRIPTION") and order_reference.startswith("TON_TX:"):
-                duration_match = re.search(r"\\((\\d+) days\\)", order["details"] or "")
+                duration_match = re.search(r"\((\d+) days\)", order["details"] or "")
                 duration_days = int(duration_match.group(1)) if duration_match else 365
                 premium_expiry_value = activate_premium(order["user_id"], oid, "TON_ADMIN_VERIFIED", duration_days)
 
@@ -4294,7 +4294,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await ctx.bot.send_message(
                 chat_id=order["user_id"],
                 text=(
-                    (f"💎 PREMIUM ACTIVATED — Order #{oid}\n\nYour 12-month Premium is active until {premium_expiry_value.strftime('%d %b %Y')}. Your task rewards balance is unchanged." if premium_expiry_value else f"✅ ORDER #{oid} APPROVED\n\n")
+                    (f"💎 PREMIUM ACTIVATED — Order #{oid}\n\nYour Premium is active until {premium_expiry_value.strftime('%d %b %Y')}." if premium_expiry_value else f"✅ ORDER #{oid} APPROVED\n\n")
                     + ("Your Telegram Stars have been received. The admin will now process your payout to the bank account you provided. You will receive another notification when the transfer is completed." if order["kind"] == "SELL_STARS" and "Payout method: Local bank transfer" in (order["details"] or "") else (f"Your Telegram Stars have been received. The admin will now send ${Decimal(order['amount']):.2f} USDT to your TON wallet. You will receive another confirmation after the transfer." if order["kind"] == "SELL_STARS" else "Your order has been approved by the admin."))
                 )
             )
@@ -5069,7 +5069,7 @@ async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_T
                 )
                 return
         if order["kind"] in ("WITHDRAWAL_PREMIUM", "PREMIUM_SUBSCRIPTION"):
-            duration_match = re.search(r"\\((\\d+) days\\)", order["details"] or "")
+            duration_match = re.search(r"\((\d+) days\)", order["details"] or "")
             duration_days = int(duration_match.group(1)) if duration_match else 365
             expiry = activate_premium(user_id, oid, "TELEGRAM_STARS", duration_days)
             await update.effective_message.reply_text(
