@@ -3320,19 +3320,26 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             "🏆 STARS EARNERS LEADERBOARD",
             "━━━━━━━━━━━━━━━━━━",
             "Top 10 users by approved task rewards.",
-            "Locked and available rewards are both included.",
+            "Other users' usernames are private.",
             ""
         ]
         medals = ["🥇", "🥈", "🥉"]
+        viewer_is_admin = is_admin(uid)
         for index, leader in enumerate(leaders):
-            username = ("@" + leader["username"].lstrip("@")) if leader["username"] else f"User {leader['user_id']}"
+            leader_id = int(leader["user_id"])
+            if viewer_is_admin:
+                display_name = ("@" + leader["username"].lstrip("@")) if leader["username"] else f"User {leader_id}"
+            elif leader_id == uid:
+                display_name = ("@" + leader["username"].lstrip("@")) if leader["username"] else "You"
+            else:
+                display_name = "Hidden user"
             badge = medals[index] if index < 3 else f"{index + 1}."
-            lines.append(f"{badge} {username} — ⭐ {int(leader['total_stars']):,}")
+            lines.append(f"{badge} {display_name} — ⭐ {int(leader['total_stars']):,}")
         if not leaders:
             lines.append("No Stars rewards have been approved yet. Be the first!")
         await safe_edit(
             query,
-            "\\n".join(lines),
+            "\n".join(lines),
             grid_keyboard([
                 [InlineKeyboardButton("🔄 Refresh", callback_data="stars_leaderboard")],
                 [InlineKeyboardButton("⬅️ Back to Stars Rewards", callback_data="stars_dashboard")]
