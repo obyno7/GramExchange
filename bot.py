@@ -473,6 +473,13 @@ def init_db():
             started INTEGER NOT NULL DEFAULT 0,
             approved INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS join_verification_payments(
+            token TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            stars INTEGER NOT NULL,
+            charge_id TEXT NOT NULL UNIQUE,
+            paid_at TEXT NOT NULL
+        );
         """)
         # Seed the owner's five social tasks once. Existing task IDs and submissions are preserved.
         starter_star_tasks = [
@@ -1540,13 +1547,26 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 "UPDATE join_verifications SET started=1 WHERE token=? AND user_id=? AND approved=0",
                 (token, tg_user.id)
             )
-
-        if not is_admin(tg_user.id) and await show_mgram_tasks(update.message, tg_user):
+            paid = conn.execute(
+                "SELECT stars FROM join_verification_payments WHERE token=? AND user_id=?",
+                (token, tg_user.id)
+            ).fetchone()
+        if paid:
+            await update.message.reply_text(
+                "✅ Your 50 Telegram Stars payment is already confirmed.\n\n"
+                "Your join request is still pending. An admin must approve it manually."
+            )
             return
-
-        await update.message.reply_text(
-            "✅ You opened the bot. Your join request is still pending. "
-            "An admin will review and approve it manually after checking the task."
+        await ctx.bot.send_invoice(
+            chat_id=tg_user.id,
+            title="Join Request Verification",
+            description="One-time fee to submit your group join request for admin review.",
+            payload=f"joinfee:{token}:50",
+            provider_token="",
+            currency="XTR",
+            prices=[LabeledPrice(label="Join Request Verification", amount=50)],
+            need_name=False, need_phone_number=False, need_email=False,
+            need_shipping_address=False, is_flexible=False
         )
         return
 
@@ -5015,6 +5035,20 @@ async def precheckout_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     query = update.pre_checkout_query
     try:
         parts = query.invoice_payload.split(":")
+        if len(parts) == 3 and parts[0] == "joinfee":
+            token, amount_text = parts[1], parts[2]
+            with connect() as db:
+                verification = db.execute(
+                    "SELECT user_id,approved FROM join_verifications WHERE token=?",
+                    (token,)
+                ).fetchone()
+            if (not verification or int(verification["user_id"]) != query.from_user.id
+                    or verification["approved"] or amount_text != "50"
+                    or query.currency != "XTR" or query.total_amount != 50):
+                await query.answer(ok=False, error_message="This join verification payment is invalid or expired.")
+                return
+            await query.answer(ok=True)
+            return
         if len(parts) != 3 or parts[0] != "tgstars":
             await query.answer(ok=False, error_message="Invalid payment order.")
             return
@@ -5041,6 +5075,53 @@ async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_T
     user_id = update.effective_user.id
     try:
         parts = payment.invoice_payload.split(":")
+        if len(parts) == 3 and parts[0] == "joinfee":
+            token, amount_text = parts[1], parts[2]
+            if payment.currency != "XTR" or payment.total_amount != 50 or amount_text != "50":
+                await update.effective_message.reply_text("Payment details do not match the 50-Star join verification fee. Contact support.")
+                return
+            with connect() as db:
+                verification = db.execute(
+                    "SELECT user_id,approved,target_chat_id FROM join_verifications WHERE token=?",
+                    (token,)
+                ).fetchone()
+                if not verification or int(verification["user_id"]) != user_id:
+                    await update.effective_message.reply_text("Payment received, but the join request could not be matched. Contact support.")
+                    return
+                if verification["approved"]:
+                    await update.effective_message.reply_text("Your join request has already been approved.")
+                    return
+                existing = db.execute(
+                    "SELECT charge_id FROM join_verification_payments WHERE token=?",
+                    (token,)
+                ).fetchone()
+                if existing:
+                    await update.effective_message.reply_text("Your 50-Star payment is already recorded. An admin still needs to approve your join request.")
+                    return
+                db.execute(
+                    "INSERT INTO join_verification_payments(token,user_id,stars,charge_id,paid_at) VALUES(?,?,50,?,?)",
+                    (token,user_id,payment.telegram_payment_charge_id,datetime.now(timezone.utc).isoformat())
+                )
+            await update.effective_message.reply_text(
+                "✅ 50 TELEGRAM STARS RECEIVED\n\n"
+                "Your payment is confirmed. Your join request is still pending. "
+                "An admin will review your request and approve it manually."
+            )
+            for admin_id in ADMIN_IDS:
+                try:
+                    await ctx.bot.send_message(
+                        chat_id=admin_id,
+                        text=(
+                            "💳 JOIN VERIFICATION PAYMENT RECEIVED\n"
+                            f"User ID: {user_id}\n"
+                            f"Target chat: {verification['target_chat_id']}\n"
+                            "Paid: 50 Telegram Stars\n"
+                            "Status: Awaiting your manual approval in Telegram."
+                        )
+                    )
+                except Exception:
+                    logging.exception("Could not notify admin %s about join fee", admin_id)
+            return
         if len(parts) != 3 or parts[0] != "tgstars":
             await update.effective_message.reply_text("Payment received, but the order reference could not be matched. Contact support.")
             return
@@ -5158,10 +5239,10 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await ctx.bot.send_message(
             chat_id=request.user_chat_id,
             text=(
-                "📋 JOIN REQUEST TASK\n\n"
-                "Welcome to TON/GRAM Exchange! 🎉\n\n"
-                "Tap the button below to open the official bot. If Telegram shows a START button, tap it to continue. "
-                "Complete the displayed task and follow the instructions. 🚀"
+                "⭐ JOIN REQUEST VERIFICATION\n\n"
+                "Welcome to TON/GRAM Exchange!\n\n"
+                "Open the bot and pay the 50 Telegram Stars verification fee. "
+                "After payment, an admin will review and manually approve your join request."
             ),
             reply_markup=grid_keyboard(buttons),
             disable_web_page_preview=True
