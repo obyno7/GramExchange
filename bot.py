@@ -1556,6 +1556,7 @@ def admin_panel_keyboard():
         [InlineKeyboardButton("📊 Bot Statistics", callback_data="admin_stats"),
          InlineKeyboardButton("👥 Live User Stats", callback_data="admin_user_stats")],
         [InlineKeyboardButton("📡 Channels & Groups", callback_data="admin_chat_stats")],
+        [InlineKeyboardButton("🔎 Check Configured Chats", callback_data="admin_chatcheck")],
         [InlineKeyboardButton("🧾 Transactions", callback_data="admin_transactions"),
          InlineKeyboardButton("📈 Button Analytics", callback_data="admin_button_analytics")],
         [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast"),
@@ -3300,6 +3301,44 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         )
         await safe_edit(query, stats_text, grid_keyboard([
             [InlineKeyboardButton("🔄 Refresh User Statistics", callback_data="admin_user_stats")],
+            [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
+        ]))
+        return
+
+    if data == "admin_chatcheck":
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        await safe_answer(query, "Checking configured Telegram chats…")
+        bot_user = await ctx.bot.get_me()
+        lines = ["🔎 TELEGRAM CHAT ACCESS CHECK", "━━━━━━━━━━━━━━━━━━", ""]
+        for chat_id in sorted(ALL_TON_GRAM_CHAT_IDS):
+            try:
+                chat = await ctx.bot.get_chat(chat_id)
+                try:
+                    member = await ctx.bot.get_chat_member(chat_id, bot_user.id)
+                    status = member.status
+                except Exception as exc:
+                    status = f"Could not verify ({type(exc).__name__})"
+                title = getattr(chat, "title", None) or getattr(chat, "full_name", None) or "No title returned"
+                username = getattr(chat, "username", None)
+                lines.extend([
+                    f"✅ {title}",
+                    f"ID: {chat.id}",
+                    f"Type: {chat.type}",
+                    f"Username: @{username}" if username else "Username: private / not set",
+                    f"Bot status: {status}",
+                    ""
+                ])
+            except Exception as exc:
+                lines.extend([
+                    f"❌ Chat ID: {chat_id}",
+                    f"Telegram lookup failed: {type(exc).__name__}: {str(exc)[:160]}",
+                    ""
+                ])
+        lines.append("This is a read-only check. No messages or chat settings are changed.")
+        await safe_edit(query, "\\n".join(lines), grid_keyboard([
+            [InlineKeyboardButton("🔄 Check Again", callback_data="admin_chatcheck")],
             [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
         ]))
         return
