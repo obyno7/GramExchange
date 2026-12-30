@@ -1553,14 +1553,15 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ).fetchone()
         if paid:
             await update.message.reply_text(
-                "✅ Your 50 Telegram Stars payment is already confirmed.\n\n"
-                "Your join request is still pending. An admin must approve it manually."
+                "✅ Your 50 Telegram Stars security payment is confirmed.\n\n"
+                "Thank you for helping us discourage spam and fraudulent requests. "
+                "Your join request remains pending until an admin reviews and manually approves it."
             )
             return
         await ctx.bot.send_invoice(
             chat_id=tg_user.id,
-            title="Join Request Verification",
-            description="One-time fee to submit your group join request for admin review.",
+            title="Join Security Check",
+            description="A 50-Star security fee to help deter spam and fraudulent join requests. Admin approval remains manual.",
             payload=f"joinfee:{token}:50",
             provider_token="",
             currency="XTR",
@@ -1975,7 +1976,13 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         return
 
     # Keep admin controls and existing join-verification callbacks working.
-    if not is_admin(uid) and not data.startswith("join_verify:"):
+    allowed_during_sponsor_gate = (
+        data == "stars_dashboard"
+        or data == "stars_task_list"
+        or data.startswith("stars_task_submit:")
+        or data in ("stars_withdraw_info", "stars_withdraw_confirm")
+    )
+    if not is_admin(uid) and not data.startswith("join_verify:") and not allowed_during_sponsor_gate:
         await safe_answer(query)
         if await show_mgram_tasks(query.message, query.from_user, quiet_if_ready=True):
             return
@@ -5103,9 +5110,9 @@ async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_T
                     (token,user_id,payment.telegram_payment_charge_id,datetime.now(timezone.utc).isoformat())
                 )
             await update.effective_message.reply_text(
-                "✅ 50 TELEGRAM STARS RECEIVED\n\n"
-                "Your payment is confirmed. Your join request is still pending. "
-                "An admin will review your request and approve it manually."
+                "✅ 50 TELEGRAM STARS SECURITY PAYMENT RECEIVED\n\n"
+                "Thank you. This security fee helps discourage spam and fraudulent join requests. "
+                "Your join request is still pending and will be reviewed and manually approved by an admin."
             )
             for admin_id in ADMIN_IDS:
                 try:
@@ -5239,10 +5246,11 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await ctx.bot.send_message(
             chat_id=request.user_chat_id,
             text=(
-                "⭐ JOIN REQUEST VERIFICATION\n\n"
-                "Welcome to TON/GRAM Exchange!\n\n"
-                "Open the bot and pay the 50 Telegram Stars verification fee. "
-                "After payment, an admin will review and manually approve your join request."
+                "🛡️ JOIN REQUEST SECURITY CHECK\n\n"
+                "To help protect our community from spam, fake accounts and fraudulent join requests, "
+                "a one-time 50 Telegram Stars security fee is required.\n\n"
+                "This helps discourage abuse and supports safer community access. "
+                "Payment does not guarantee approval: an admin will still review and manually approve each request."
             ),
             reply_markup=grid_keyboard(buttons),
             disable_web_page_preview=True
