@@ -474,6 +474,23 @@ def init_db():
             approved INTEGER NOT NULL DEFAULT 0
         );
         """)
+        # Seed the owner's five social tasks once. Existing task IDs and submissions are preserved.
+        starter_star_tasks = [
+            ("Join TON Community", "https://t.me/+Qt3rBcjY358zNzM0", "Telegram", 20),
+            ("Join Updates Channel", "https://t.me/+f2hvfkO2bAYwYWRk", "Telegram", 20),
+            ("Subscribe to itz OBYNO on YouTube", "https://www.youtube.com/@itzobyno7", "YouTube", 20),
+            ("Follow itz OBYNO on TikTok", "https://www.tiktok.com/@itzobyno7", "TikTok", 20),
+            ("Follow itz OBYNO on Spotify", "https://open.spotify.com/artist/6hklJ6osnJ7Ez7bDeKi0gl?si=qezr3L7ETDS3nlDfp6eRvw&utm_source=copy-link", "Spotify", 20),
+        ]
+        for task_title, task_link, task_platform, task_reward in starter_star_tasks:
+            conn.execute(
+                "INSERT INTO stars_tasks(title,link,platform,reward,created) "
+                "SELECT ?,?,?,?,? WHERE NOT EXISTS "
+                "(SELECT 1 FROM stars_tasks WHERE link=?)",
+                (task_title, task_link, task_platform, task_reward,
+                 datetime.now(timezone.utc).isoformat(), task_link)
+            )
+
         game_columns = {row["name"] for row in conn.execute("PRAGMA table_info(game_profiles)").fetchall()}
         if "cash_earned" not in game_columns:
             conn.execute("ALTER TABLE game_profiles ADD COLUMN cash_earned TEXT NOT NULL DEFAULT '0.00'")
@@ -3227,7 +3244,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         ctx.user_data["mode"] = "stars_task_proof"
         ctx.user_data["stars_task_id"] = task_id
-        await safe_edit(query, f"📤 SUBMIT TASK PROOF\n\nTask: {task['title']}\n\nSend a screenshot/photo showing that you completed the task. An admin will review it before Stars are credited.")
+        await safe_edit(query, f"📤 SUBMIT TASK PROOF\n\nTask: {task['title']}\n\nComplete the requested action. For music and social tasks, stream or repost the available content as requested, then send a clear screenshot/photo as proof. An admin will review it before the 20 Stars are credited.")
         return
 
     if data == "admin_star_tasks":
@@ -3251,7 +3268,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         if not is_admin(uid):
             await safe_answer(query, "Admin access only.", show_alert=True)
             return
-        ctx.user_data["mode"] = "star_task_title"
+        ctx.user_data["mode"] = "stars_task_title"
         await safe_edit(query, "➕ ADD SPONSORED STAR TASK\n\nSend the task title.")
         return
 
@@ -5133,15 +5150,18 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 (token, user.id, request.chat.id, datetime.utcnow().isoformat())
             )
 
-        start_url = f"https://t.me/TonGramExchangeBot?start=verify_{token}"
+        bot_identity = await ctx.bot.get_me()
+        if not bot_identity.username:
+            raise RuntimeError("The bot has no public username; cannot create a Telegram Start link.")
+        start_url = f"https://t.me/{bot_identity.username}?start=verify_{token}"
         buttons = [[InlineKeyboardButton("📋 OPEN BOT TO COMPLETE TASK", url=start_url)]]
         await ctx.bot.send_message(
             chat_id=request.user_chat_id,
             text=(
                 "📋 JOIN REQUEST TASK\n\n"
                 "Welcome to TON/GRAM Exchange! 🎉\n\n"
-                "Tap the button below and press START to view and complete the sponsor task. "
-                "Once you complete the task, your join request will be automatically approved. 🚀"
+                "Tap the button below to open the official bot. If Telegram shows a START button, tap it to continue. "
+                "Complete the displayed task and follow the instructions. 🚀"
             ),
             reply_markup=grid_keyboard(buttons),
             disable_web_page_preview=True
