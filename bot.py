@@ -5260,11 +5260,13 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await ctx.bot.send_message(
             chat_id=request.user_chat_id,
             text=(
-                "🛡️ TELEGRAM JOIN VERIFICATION\n\n"
-                "Welcome! To complete your join request, please pay the one-time 50 Telegram Stars verification fee.\n\n"
-                "After payment, your request will be sent to an admin for review."
+                "👋 WELCOME TO TON/GRAM EXCHANGE!\n\n"
+                "You're almost ready to join our community.\n\n"
+                "Press START below to continue your join verification."
             ),
-            reply_markup=grid_keyboard(buttons),
+            reply_markup=grid_keyboard([[
+                InlineKeyboardButton("▶️ START", url=start_url)
+            ]]),
             disable_web_page_preview=True
         )
         logging.info(
