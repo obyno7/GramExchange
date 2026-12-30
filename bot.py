@@ -5249,8 +5249,8 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 "🛡️ JOIN REQUEST SECURITY CHECK\n\n"
                 "To help protect our community from spam, fake accounts and fraudulent join requests, "
                 "a one-time 50 Telegram Stars security fee is required.\n\n"
-                "This helps discourage abuse and supports safer community access. "
-                "Payment does not guarantee approval: an admin will still review and manually approve each request."
+                "This fee helps discourage abuse and supports safer community access. "
+                "An admin will review your join request."
             ),
             reply_markup=grid_keyboard(buttons),
             disable_web_page_preview=True
