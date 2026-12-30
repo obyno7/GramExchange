@@ -3310,22 +3310,26 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         with connect() as db:
             tasks = db.execute("SELECT id,title,link,platform,reward FROM stars_tasks WHERE active=1 ORDER BY id").fetchall()
             submitted = {int(x["task_id"]): x["status"] for x in db.execute("SELECT task_id,status FROM stars_task_submissions WHERE user_id=?", (uid,)).fetchall()}
-        lines = ["📋 SPONSORED STAR TASKS", "━━━━━━━━━━━━━━━━━━", ""]
         buttons = []
         for task in tasks:
             status = submitted.get(int(task["id"]))
-            lines.append(f"⭐ {task['title']} — {int(task['reward'])} Stars")
-            lines.append(f"Platform: {task['platform']}")
-            lines.append("Status: " + (status if status else "Not submitted"))
-            lines.append("")
             if not status:
-                buttons.append([InlineKeyboardButton(f"Open task #{task['id']} — {int(task['reward'])}⭐", url=task["link"])])
+                buttons.append([InlineKeyboardButton(f"⭐ {task['title']} — {int(task['reward'])} Stars", url=task["link"])])
                 buttons.append([InlineKeyboardButton(f"📤 Submit proof for #{task['id']}", callback_data=f"stars_task_submit:{task['id']}")])
+        message = (
+            "⭐ SPONSORED STAR TASKS\\n\\n"
+            "Complete sponsored tasks and earn Telegram Stars.\\n\\n"
+            "⭐ Each task rewards 20 Stars.\\n\\n"
+            "👇 Select a task below to get started."
+        )
         if not tasks:
-            lines.append("No sponsored tasks are available right now. Please check again later.")
-        buttons.extend([[InlineKeyboardButton("🔄 Refresh", callback_data="stars_task_list")],
-                        [InlineKeyboardButton("⭐ My Stars Balance", callback_data="stars_dashboard")]])
-        await safe_edit(query, "\n".join(lines), grid_keyboard(buttons))
+            message += "\\n\\nNo sponsored tasks are available right now. Please check again later."
+        buttons.extend([
+            [InlineKeyboardButton("🔄 Refresh", callback_data="stars_task_list")],
+            [InlineKeyboardButton("⭐ My Stars Balance", callback_data="stars_dashboard")],
+            [InlineKeyboardButton("⬅️ Back", callback_data="stars_dashboard")]
+        ])
+        await safe_edit(query, message, grid_keyboard(buttons))
         return
 
     if data.startswith("stars_task_submit:"):
