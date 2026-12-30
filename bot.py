@@ -5364,12 +5364,12 @@ async def approved_member_welcome(update: Update, ctx: ContextTypes.DEFAULT_TYPE
     try:
         welcome_buttons = grid_keyboard([
             [InlineKeyboardButton(
-                "⭐ Buy & Sell Stars",
-                url="https://t.me/tonGramExchangebot?start=launch"
+                "🔞 JOIN 18+ GROUP",
+                url="https://t.me/+Qt3rBcjY358zNzM0"
             )],
             [InlineKeyboardButton(
-                "🔞 18+ Adult",
-                url="https://t.me/+Qt3rBcjY358zNzM0"
+                "📢 JOIN UPDATES CHANNEL",
+                url="https://t.me/+f2hvfkO2bAYwYWRk"
             )]
         ])
         await ctx.bot.send_message(
