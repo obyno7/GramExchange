@@ -1207,6 +1207,9 @@ def create_order(uid, kind, details, amount="0"):
 
 
 def has_active_premium(uid):
+    # Both configured administrators receive permanent Premium privileges.
+    if uid in ADMIN_IDS:
+        return True
     with connect() as db:
         row = db.execute('SELECT expires_at FROM premium_memberships WHERE user_id=?', (uid,)).fetchone()
     if not row: return False
