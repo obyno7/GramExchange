@@ -2003,6 +2003,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # Keep admin controls and existing join-verification callbacks working.
     allowed_during_sponsor_gate = (
         data == "stars_dashboard"
+        or data == "stars_leaderboard"
         or data == "stars_task_list"
         or data.startswith("stars_task_submit:")
         or data in ("stars_withdraw_info", "stars_withdraw_confirm")
@@ -3295,6 +3296,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         earned, locked, available, _ = stars_dashboard_data(uid)
         buttons = [
             [InlineKeyboardButton("📋 View Sponsored Tasks", callback_data="stars_task_list")],
+            [InlineKeyboardButton("🏆 Stars Earners Leaderboard", callback_data="stars_leaderboard")],
             [InlineKeyboardButton("🔄 Refresh Balance", callback_data="stars_dashboard")],
         ]
         if available >= 1000:
@@ -3304,6 +3306,38 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
         ])
         await safe_edit(query, stars_dashboard_text(uid), grid_keyboard(buttons))
+        return
+
+    if data == "stars_leaderboard":
+        with connect() as db:
+            leaders = db.execute(
+                "SELECT e.user_id, u.username, SUM(e.stars) AS total_stars "
+                "FROM stars_earnings e LEFT JOIN users u ON u.id=e.user_id "
+                "GROUP BY e.user_id, u.username "
+                "ORDER BY total_stars DESC, e.user_id ASC LIMIT 10"
+            ).fetchall()
+        lines = [
+            "🏆 STARS EARNERS LEADERBOARD",
+            "━━━━━━━━━━━━━━━━━━",
+            "Top 10 users by approved task rewards.",
+            "Locked and available rewards are both included.",
+            ""
+        ]
+        medals = ["🥇", "🥈", "🥉"]
+        for index, leader in enumerate(leaders):
+            username = ("@" + leader["username"].lstrip("@")) if leader["username"] else f"User {leader['user_id']}"
+            badge = medals[index] if index < 3 else f"{index + 1}."
+            lines.append(f"{badge} {username} — ⭐ {int(leader['total_stars']):,}")
+        if not leaders:
+            lines.append("No Stars rewards have been approved yet. Be the first!")
+        await safe_edit(
+            query,
+            "\\n".join(lines),
+            grid_keyboard([
+                [InlineKeyboardButton("🔄 Refresh", callback_data="stars_leaderboard")],
+                [InlineKeyboardButton("⬅️ Back to Stars Rewards", callback_data="stars_dashboard")]
+            ])
+        )
         return
 
     if data == "stars_task_list":
