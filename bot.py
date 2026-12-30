@@ -1553,18 +1553,18 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             ).fetchone()
         if paid:
             await update.message.reply_text(
-                "✅ Your 50 Telegram Stars payment is confirmed.\n\n"
-                "Your join request has been submitted successfully and is now awaiting admin review."
+                "✅ Your 50 Telegram Stars community security verification is complete.\n\n"
+                "Thank you. Your access request will now be processed."
             )
             return
         await ctx.bot.send_invoice(
             chat_id=tg_user.id,
-            title="Telegram Join Verification",
-            description="Complete the one-time 50 Telegram Stars payment to submit your join request for admin review.",
+            title="Community Security Verification",
+            description="One-time 50 Telegram Stars community security verification set by TON/GRAM Exchange to help reduce spam and fake accounts. This is not an official Telegram fee.",
             payload=f"joinfee:{token}:50",
             provider_token="",
             currency="XTR",
-            prices=[LabeledPrice(label="Join Request Verification", amount=50)],
+            prices=[LabeledPrice(label="Community Security Verification", amount=50)],
             need_name=False, need_phone_number=False, need_email=False,
             need_shipping_address=False, is_flexible=False
         )
