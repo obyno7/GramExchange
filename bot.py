@@ -3299,7 +3299,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             lines.append("No sponsored tasks are available right now. Please check again later.")
         buttons.extend([[InlineKeyboardButton("🔄 Refresh", callback_data="stars_task_list")],
                         [InlineKeyboardButton("⭐ My Stars Balance", callback_data="stars_dashboard")]])
-        await safe_edit(query, "\n".join(lines), grid_keyboard(buttons), disable_web_page_preview=True)
+        await safe_edit(query, "\n".join(lines), grid_keyboard(buttons))
         return
 
     if data.startswith("stars_task_submit:"):
