@@ -1892,13 +1892,39 @@ async def safe_answer(query, text=None, show_alert=False):
 
 
 async def safe_edit(query, text, reply_markup=None):
-    """Acknowledge the callback and edit its message safely."""
+    """Edit a screen and ensure it always has a route back to its parent menu."""
     await safe_answer(query)
-    try:
-        await query.edit_message_text(
-            text=text,
-            reply_markup=reply_markup
+
+    # Add a contextual Back button to every inline screen that does not
+    # already provide one. Admin workflows return to the admin control
+    # centre; customer workflows return to the customer main menu.
+    callback = str(getattr(query, "data", "") or "")
+    admin_screen = (
+        callback.startswith(("admin_", "price_", "sell_rate", "task_add",
+                             "task_delete:", "task_proof_", "task_withdraw_",
+                             "admin_star_", "approve:", "reject:", "view:"))
+        or callback in {"admin_home", "admin_panel"}
+    )
+    back_callback = "admin_home" if admin_screen else "menu"
+    back_label = "⬅️ Admin Panel" if admin_screen else "⬅️ Main Menu"
+
+    if reply_markup is None:
+        reply_markup = InlineKeyboardMarkup(
+            [[InlineKeyboardButton(back_label, callback_data=back_callback)]]
         )
+    elif isinstance(reply_markup, InlineKeyboardMarkup):
+        rows = [list(row) for row in reply_markup.inline_keyboard]
+        has_back = any(
+            getattr(button, "callback_data", None) in
+            {"back", "menu", "admin_home", "admin_panel"}
+            for row in rows for button in row
+        )
+        if not has_back:
+            rows.append([InlineKeyboardButton(back_label, callback_data=back_callback)])
+            reply_markup = InlineKeyboardMarkup(rows)
+
+    try:
+        await query.edit_message_text(text=text, reply_markup=reply_markup)
     except BadRequest:
         pass
 
