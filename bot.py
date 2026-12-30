@@ -2790,7 +2790,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         )
         return
 
-    if data.startswith("withdraw_premium:")
+    if data.startswith("withdraw_premium:"):
         method = data.split(":", 1)[1]
         usd_value = (Decimal("300") / STARS_PER_USD).quantize(Decimal("0.01"), rounding="ROUND_HALF_UP")
         details = "12-month withdrawal verification Premium (300 Telegram Stars equivalent)"
