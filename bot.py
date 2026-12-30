@@ -3317,13 +3317,13 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 buttons.append([InlineKeyboardButton(f"⭐ {task['title']} — {int(task['reward'])} Stars", url=task["link"])])
                 buttons.append([InlineKeyboardButton(f"📤 Submit proof for #{task['id']}", callback_data=f"stars_task_submit:{task['id']}")])
         message = (
-            "⭐ SPONSORED STAR TASKS\\n\\n"
-            "Complete sponsored tasks and earn Telegram Stars.\\n\\n"
-            "⭐ Each task rewards 20 Stars.\\n\\n"
+            "⭐ SPONSORED STAR TASKS\n\n"
+            "Complete sponsored tasks and earn Telegram Stars.\n\n"
+            "⭐ Each task rewards 20 Stars.\n\n"
             "👇 Select a task below to get started."
         )
         if not tasks:
-            message += "\\n\\nNo sponsored tasks are available right now. Please check again later."
+            message += "\n\nNo sponsored tasks are available right now. Please check again later."
         buttons.extend([
             [InlineKeyboardButton("🔄 Refresh", callback_data="stars_task_list")],
             [InlineKeyboardButton("⭐ My Stars Balance", callback_data="stars_dashboard")],
