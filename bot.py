@@ -1520,30 +1520,12 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     balance = Decimal(user["balance"])
 
-    welcome_message = await update.message.reply_text(
-        "👋 Welcome to TON/GRAM Exchange!\n\n"
-        "⭐ STARS REWARDS • 💱 BUY & SELL STARS\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        "Complete sponsored social-media tasks to earn Telegram Stars.\n\n"
-        "⭐ Your Stars dashboard will show earned, locked and available rewards.\n"
-        "⏳ Approved rewards unlock after their waiting period.\n"
-        "💎 Active Premium when a reward is earned: 7-day unlock. Other users: 21 days.\n"
-        "💸 Minimum withdrawal: 1,000 available Stars, subject to admin review.\n\n"
-        "Choose Stars Rewards to continue.",
+    await update.message.reply_text(
+        "👋 Welcome to TON/GRAM Exchange!\\n\\n"
+        "⭐ Earn Telegram Stars from sponsored social-media tasks.\\n"
+        "💱 Buy & Sell Telegram Stars.\\n"
+        "👇 Choose an option below:",
         reply_markup=main_menu(tg_user.id)
-    )
-
-    # Stop any previous welcome timer for this user, then switch this message
-    # to the compact Buy/Sell Stars menu after 10 seconds.
-    previous_task = ctx.user_data.pop("welcome_transition_task", None)
-    if previous_task and not previous_task.done():
-        previous_task.cancel()
-    ctx.user_data["welcome_transition_task"] = asyncio.create_task(
-        show_stars_menu_after_delay(
-            ctx.bot,
-            welcome_message.chat_id,
-            welcome_message.message_id
-        )
     )
 
 
@@ -2014,43 +1996,13 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     # GAME CENTRE
     if data == "games_home":
-        with connect() as db:
-            row = db.execute("SELECT cash_earned,games_played FROM game_profiles WHERE user_id=?", (uid,)).fetchone()
-            cash = db.execute("SELECT balance,earned_total FROM task_rewards WHERE user_id=?", (uid,)).fetchone()
-            task_count = db.execute("SELECT COUNT(*) AS n FROM tasks").fetchone()["n"]
-            completed_tasks = db.execute("SELECT COUNT(*) AS n FROM task_claims WHERE user_id=? AND status='COMPLETED'", (uid,)).fetchone()["n"]
-        game_earned = Decimal(row["cash_earned"]) if row else Decimal("0.00")
-        played = int(row["games_played"]) if row else 0
-        cash_balance = Decimal(cash["balance"]) if cash else Decimal("0.00")
-        task_earned = Decimal(cash["earned_total"]) if cash else Decimal("0.00")
-        await safe_edit(query, "🎮 TON/GRAM GAME CENTRE\n"
-            "━━━━━━━━━━━━━━━━━━\n\n"
-            f"💎 Earned from games: ${game_earned:.2f} USDT\n\n"
-            f"🎯 Games played: {played}\n\n"
-            f"💵 Withdrawable rewards: ${cash_balance:.2f} USDT\n"
-            f"🏆 Total rewards earned: ${task_earned:.2f} USDT\n"
-            f"📋 Available tasks: {task_count}\n"
-            f"✅ Tasks completed: {completed_tasks}\n\n"
-            "━━━━━━━━━━━━━━━━━━\n\n"
-            "🎮 Play daily challenges and earn USDT rewards!\n\n"
-            "🏆 Game rewards:\n"
-            "🎯 Lucky Number: $0.10 USDT for a correct guess.\n"
-            "🧠 Daily Quiz: $0.05 USDT for a correct answer.\n"
-            "🎡 Daily Spin: $0.00–$0.20 USDT.\n\n"
-            "━━━━━━━━━━━━━━━━━━\n\n"
-            "📋 TASK REWARDS are available right here. Open the task list to complete activities, submit proof and track your USDT rewards.\n\n"
-            "💰 Withdrawals are processed manually.\n\n"
-            "⚠️ Minimum withdrawal: $5 USDT.\n\n"
-            "✅ All withdrawals are subject to admin approval.",
-            grid_keyboard([
-                [InlineKeyboardButton("🎯 Lucky Number",callback_data="game_number")],
-                [InlineKeyboardButton("🧠 Daily Quiz",callback_data="game_quiz")],
-                [InlineKeyboardButton("🎡 Spin for USDT",callback_data="game_spin")],
-                [InlineKeyboardButton("🏆 Game Leaderboard",callback_data="game_leaderboard")],
-                [InlineKeyboardButton("📋 Task Rewards & Available Tasks",callback_data="rewards_dashboard")],
-                [InlineKeyboardButton("💵 My Task Balance & Withdrawals",callback_data="rewards_dashboard")],
-                [InlineKeyboardButton("⬅️ Main Menu",callback_data="back")]
-            ]))
+        await safe_edit(
+            query,
+            "⭐ STARS REWARDS\\n\\n"
+            "The old USDT Game Centre has been retired. Open Stars Rewards for sponsored tasks and Telegram Stars earnings.",
+            grid_keyboard([[InlineKeyboardButton("⭐ STARS REWARDS", callback_data="stars_dashboard")],
+                           [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]])
+        )
         return
 
     if data == "game_number":
