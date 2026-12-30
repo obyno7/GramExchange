@@ -2343,6 +2343,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             grid_keyboard([
                 [InlineKeyboardButton("💰 View Stars Balance", callback_data="admin_stars_balance")],
                 [InlineKeyboardButton("📊 Transaction History", callback_data="admin_stars_history")],
+                [InlineKeyboardButton("🛡️ 50⭐ Join Fee Records", callback_data="admin_join_fee_stars")],
                 [InlineKeyboardButton("💸 Withdrawal Guide", callback_data="admin_stars_withdrawal")],
                 [InlineKeyboardButton("🔄 Refresh Balance", callback_data="admin_stars_balance")],
                 [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_panel")]
@@ -2384,6 +2385,54 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await safe_edit(
                 query,
                 "⚠️ Transaction history is unavailable right now. Please try again.",
+                grid_keyboard([[InlineKeyboardButton("⬅️ Stars Management", callback_data="admin_stars_home")]])
+            )
+        return
+
+    if data == "admin_join_fee_stars":
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        try:
+            with connect() as db:
+                summary = db.execute(
+                    "SELECT COUNT(*) AS payments, COALESCE(SUM(stars),0) AS total "
+                    "FROM join_verification_payments"
+                ).fetchone()
+                records = db.execute(
+                    "SELECT user_id, stars, paid_at FROM join_verification_payments "
+                    "ORDER BY paid_at DESC LIMIT 20"
+                ).fetchall()
+            total_payments = int(summary["payments"] or 0)
+            total_stars = int(summary["total"] or 0)
+            if records:
+                lines = []
+                for row in records:
+                    paid_at = str(row["paid_at"] or "Date unavailable").replace("T", " ")[:16]
+                    lines.append(
+                        f"• User {row['user_id']} — {row['stars']}⭐\n  {paid_at} UTC"
+                    )
+                record_text = "\n\n".join(lines)
+            else:
+                record_text = "No 50-Star join verification payments have been recorded yet."
+            await safe_edit(
+                query,
+                "🛡️ 50-STAR JOIN VERIFICATION FEES\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                f"Successful payments: {total_payments}\n"
+                f"Total received: {total_stars} Telegram Stars\n\n"
+                "Recent payments (latest 20):\n"
+                f"{record_text}",
+                grid_keyboard([
+                    [InlineKeyboardButton("🔄 Refresh", callback_data="admin_join_fee_stars")],
+                    [InlineKeyboardButton("⬅️ Stars Management", callback_data="admin_stars_home")]
+                ])
+            )
+        except Exception:
+            logging.exception("Could not retrieve join verification Stars payments")
+            await safe_edit(
+                query,
+                "⚠️ Join-fee payment records are unavailable right now.",
                 grid_keyboard([[InlineKeyboardButton("⬅️ Stars Management", callback_data="admin_stars_home")]])
             )
         return
