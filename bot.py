@@ -1714,7 +1714,7 @@ async def chatcheck_command(update, ctx):
                 ""
             ])
 
-    await update.effective_message.reply_text("\\n".join(lines))
+    await update.effective_message.reply_text("\n".join(lines))
 
 
 async def admin_command(update, ctx):
