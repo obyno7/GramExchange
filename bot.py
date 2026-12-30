@@ -1222,7 +1222,7 @@ def is_admin(uid):
 def main_menu(user_id=None):
 
     keyboard = [
-        [InlineKeyboardButton("🟢 🎮 GAME CENTRE", callback_data="games_home")],
+        [InlineKeyboardButton("⭐ STARS REWARDS", callback_data="stars_dashboard")],
         [InlineKeyboardButton("🔵 💱 BUY & SELL", callback_data="buy_sell_menu")],
         [InlineKeyboardButton("🟣 ☰ MORE OPTIONS", callback_data="more_options")]
     ]
@@ -1522,13 +1522,14 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     welcome_message = await update.message.reply_text(
         "👋 Welcome to TON/GRAM Exchange!\n\n"
-        "🎮 PLAY GAMES • 📋 COMPLETE TASKS • 💵 EARN REWARDS\n"
+        "⭐ STARS REWARDS • 💱 BUY & SELL STARS\n"
         "━━━━━━━━━━━━━━━━━━\n"
-        "🔥 Start with a game or complete an available task to earn rewards.\n\n"
-        "🎮 Game Centre — play games and take daily challenges.\n"
-        "📋 Complete Tasks — view tasks and submit your proof.\n"
-        "🏆 Leaderboard — check your game ranking.\n"
-        "💵 My Rewards — track your task earnings.",
+        "Complete sponsored social-media tasks to earn Telegram Stars.\n\n"
+        "⭐ Your Stars dashboard will show earned, locked and available rewards.\n"
+        "⏳ Approved rewards unlock after their waiting period.\n"
+        "💎 Active Premium when a reward is earned: 7-day unlock. Other users: 21 days.\n"
+        "💸 Minimum withdrawal: 1,000 available Stars, subject to admin review.\n\n"
+        "Choose Stars Rewards to continue.",
         reply_markup=main_menu(tg_user.id)
     )
 
@@ -1563,9 +1564,7 @@ def admin_panel_keyboard():
          InlineKeyboardButton("⭐ Add Vouch", callback_data="admin_vouch")],
         [InlineKeyboardButton("🛡️ Join Verification", callback_data="admin_join_verification"),
          InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")],
-        [InlineKeyboardButton("💸 Task Withdrawals", callback_data="admin_task_withdrawals"),
-         InlineKeyboardButton("⭐ Stars Management", callback_data="admin_stars_home")],
-        [InlineKeyboardButton("🎮 Game Centre Settings", callback_data="admin_games")],
+        [InlineKeyboardButton("⭐ Stars Management", callback_data="admin_stars_home")],
         [InlineKeyboardButton("🏠 Main Menu", callback_data="menu")]
     ])
 
@@ -2425,16 +2424,13 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
     if data == "more_options":
         more_buttons = [
-            [InlineKeyboardButton("🎮 Game Centre", callback_data="games_home"),
-             InlineKeyboardButton("🏆 Leaderboard", callback_data="game_leaderboard")],
             [InlineKeyboardButton("👥 Referral", callback_data="referral"),
              InlineKeyboardButton("🕒 My Orders", callback_data="my_orders")],
             [InlineKeyboardButton("🛡️ Verification Help", callback_data="verification_menu"),
              InlineKeyboardButton("🛡️ Escrow", callback_data="escrow")],
-            [InlineKeyboardButton("⭐ Vouches", callback_data="vouches"),
-             InlineKeyboardButton("💬 Support", callback_data="support")],
-            [InlineKeyboardButton("📖 FAQ", callback_data="faq"),
-             InlineKeyboardButton("ℹ️ About Us", callback_data="about")],
+            [InlineKeyboardButton("💬 Support", callback_data="support"),
+             InlineKeyboardButton("📖 FAQ", callback_data="faq")],
+            [InlineKeyboardButton("ℹ️ About Us", callback_data="about")],
         ]
         if is_admin(uid):
             more_buttons.append([InlineKeyboardButton("🔐 Admin Panel", callback_data="admin_panel")])
@@ -3063,13 +3059,35 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # ABOUT
     # --------------------------------------
 
+    if data == "stars_dashboard":
+        await safe_edit(
+            query,
+            "⭐ STARS REWARDS\n\n"
+            "Earn Telegram Stars by completing sponsored social-media tasks.\n\n"
+            "The rewards dashboard and withdrawal feature are being prepared. "
+            "Your existing Buy & Sell Stars service remains available.",
+            grid_keyboard([
+                [InlineKeyboardButton("💱 Buy & Sell Stars", callback_data="buy_sell_menu")],
+                [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
+            ])
+        )
+        return
+
     if data == "about":
         await safe_edit(
             query,
             "ℹ️ ABOUT TON/GRAM EXCHANGE\n\n"
-            "Ton/Gram Exchange is a Telegram-based exchange service "
-            "for buying and selling Telegram Stars.\n\n"
-            "Orders are reviewed manually by the admin."
+            "TON/GRAM Exchange supports buying and selling Telegram Stars.\n\n"
+            "⭐ Stars Rewards are sponsored by social-media account owners who "
+            "want to promote their channels and accounts. Users complete the "
+            "listed promotional tasks to earn Telegram Stars. Approved rewards "
+            "unlock after the applicable waiting period.\n\n"
+            "📩 Account owners who want to promote a channel or social account "
+            "can contact Customer Care: @Cus_tomerservice.",
+            grid_keyboard([
+                [InlineKeyboardButton("💬 Customer Care", url="https://t.me/Cus_tomerservice")],
+                [InlineKeyboardButton("⬅️ Main Menu", callback_data="menu")]
+            ])
         )
         return
 
