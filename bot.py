@@ -275,15 +275,9 @@ async def show_mgram_tasks(message, user, data=None, quiet_if_ready=False):
     if data.get("_mgram_error"):
         return False
     if data.get("skip"):
-        if quiet_if_ready:
-            return False
-        await message.reply_text(
-            "✅ You can continue to TON/GRAM Exchange.",
-            reply_markup=grid_keyboard([[
-                InlineKeyboardButton("➡️ Continue", callback_data="mgram:continue")
-            ]]),
-        )
-        return True
+        # MGRAM says skip=true when there are no offers or all tasks are complete.
+        # Do not add another Continue step: let the user proceed immediately.
+        return False
     tasks = data.get("tasks", []) or []
     if not any(
         isinstance(task, dict)
@@ -1769,9 +1763,11 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text("⚠️ Couldn't verify your sponsor tasks right now. Please try again.")
         elif result.get("skip"):
             await safe_answer(query, "All sponsor tasks are completed.")
-            await query.message.reply_text(
-                "✅ You can continue to TON/GRAM Exchange.",
-                reply_markup=grid_keyboard([[InlineKeyboardButton("➡️ Continue", callback_data="mgram:continue")]])
+            await query.edit_message_text(
+                "✅ <b>All sponsor tasks completed!</b>\n\n"
+                "Your access to TON/GRAM Exchange is now open. Welcome! 🎉",
+                parse_mode="HTML",
+                reply_markup=main_menu(uid),
             )
         else:
             tasks = result.get("tasks", []) or []
