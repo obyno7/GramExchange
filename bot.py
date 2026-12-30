@@ -330,6 +330,19 @@ def init_db():
             daily TEXT
         );
 
+        CREATE TABLE IF NOT EXISTS bot_chats(
+            chat_id INTEGER PRIMARY KEY,
+            chat_type TEXT NOT NULL,
+            title TEXT DEFAULT '',
+            username TEXT DEFAULT '',
+            status TEXT NOT NULL,
+            is_present INTEGER NOT NULL DEFAULT 0,
+            first_seen_at TEXT NOT NULL,
+            last_update_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_bot_chats_type_present
+            ON bot_chats(chat_type, is_present);
+
         CREATE TABLE IF NOT EXISTS bot_analytics(
             metric TEXT PRIMARY KEY,
             value INTEGER NOT NULL DEFAULT 0
@@ -1542,6 +1555,7 @@ def admin_panel_keyboard():
          InlineKeyboardButton("💰 Manage Prices", callback_data="admin_prices")],
         [InlineKeyboardButton("📊 Bot Statistics", callback_data="admin_stats"),
          InlineKeyboardButton("👥 Live User Stats", callback_data="admin_user_stats")],
+        [InlineKeyboardButton("📡 Channels & Groups", callback_data="admin_chat_stats")],
         [InlineKeyboardButton("🧾 Transactions", callback_data="admin_transactions"),
          InlineKeyboardButton("📈 Button Analytics", callback_data="admin_button_analytics")],
         [InlineKeyboardButton("📢 Broadcast", callback_data="admin_broadcast"),
@@ -3253,6 +3267,68 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         ]))
         return
 
+    if data == "admin_chat_stats":
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        with connect() as db:
+            totals = {
+                kind: db.execute(
+                    "SELECT COUNT(*) FROM bot_chats WHERE chat_type=?",
+                    (kind,)
+                ).fetchone()[0]
+                for kind in ("channel", "group", "supergroup")
+            }
+            active = {
+                kind: db.execute(
+                    "SELECT COUNT(*) FROM bot_chats WHERE chat_type=? AND is_present=1",
+                    (kind,)
+                ).fetchone()[0]
+                for kind in ("channel", "group", "supergroup")
+            }
+            recent = db.execute(
+                "SELECT chat_type, title, username, status, last_update_at "
+                "FROM bot_chats ORDER BY last_update_at DESC LIMIT 10"
+            ).fetchall()
+
+        total_groups = totals["group"] + totals["supergroup"]
+        active_groups = active["group"] + active["supergroup"]
+        lines = [
+            "📡 BOT CHANNEL & GROUP STATISTICS",
+            "━━━━━━━━━━━━━━━━━━",
+            "",
+            f"📢 Channels recorded: {totals['channel']}",
+            f"🟢 Channels bot is currently in: {active['channel']}",
+            "",
+            f"👥 Groups recorded: {total_groups}",
+            f"🟢 Groups bot is currently in: {active_groups}",
+            "",
+            f"📊 Total chats recorded: {totals['channel'] + total_groups}",
+            f"🟢 Total chats bot is currently in: {active['channel'] + active_groups}",
+            "",
+            "━━━━━━━━━━━━━━━━━━",
+            "RECENT CHAT MEMBERSHIP UPDATES",
+        ]
+        if recent:
+            for row in recent:
+                label = "Channel" if row["chat_type"] == "channel" else "Group"
+                name = row["title"] or (f"@{row['username']}" if row["username"] else str(row["chat_type"]))
+                presence = "In chat" if row["status"] in {"member", "administrator", "creator"} else f"Status: {row['status']}"
+                lines.append(f"• {label}: {name[:48]} — {presence}")
+        else:
+            lines.append("No channel or group membership updates have been recorded yet.")
+
+        lines.extend([
+            "",
+            "ℹ️ Counts begin when Telegram sends a bot membership update. "
+            "This tracks chats where the bot was added or removed; it cannot discover chats that used the bot before tracking was enabled."
+        ])
+        await safe_edit(query, "\n".join(lines), grid_keyboard([
+            [InlineKeyboardButton("🔄 Refresh", callback_data="admin_chat_stats")],
+            [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
+        ]))
+        return
+
     if data == "admin_stats":
         if not is_admin(uid):
             await safe_answer(query, "Admin access only.", show_alert=True)
@@ -4588,6 +4664,62 @@ async def join_request_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
+# BOT CHANNEL/GROUP MEMBERSHIP TRACKING
+# ==========================================
+
+async def track_bot_chat_membership(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
+    """Track chats that add/remove this bot via Telegram MY_CHAT_MEMBER updates."""
+    change = update.my_chat_member
+    if not change:
+        return
+
+    chat = change.chat
+    if chat.type not in {"channel", "group", "supergroup"}:
+        return
+
+    new_member = change.new_chat_member
+    status = str(new_member.status)
+    is_present = status in {"member", "administrator", "creator"}
+    if status == "restricted":
+        is_present = bool(getattr(new_member, "is_member", False))
+
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    try:
+        with connect() as db:
+            db.execute(
+                """
+                INSERT INTO bot_chats(
+                    chat_id, chat_type, title, username, status,
+                    is_present, first_seen_at, last_update_at
+                ) VALUES(?,?,?,?,?,?,?,?)
+                ON CONFLICT(chat_id) DO UPDATE SET
+                    chat_type=excluded.chat_type,
+                    title=excluded.title,
+                    username=excluded.username,
+                    status=excluded.status,
+                    is_present=excluded.is_present,
+                    last_update_at=excluded.last_update_at
+                """,
+                (
+                    chat.id,
+                    chat.type,
+                    getattr(chat, "title", "") or "",
+                    getattr(chat, "username", "") or "",
+                    status,
+                    1 if is_present else 0,
+                    now,
+                    now,
+                )
+            )
+        logging.info(
+            "Bot chat membership updated: chat_id=%s type=%s status=%s present=%s",
+            chat.id, chat.type, status, is_present
+        )
+    except Exception:
+        logging.exception("Could not record bot chat membership update for chat_id=%s", chat.id)
+
+
+# ==========================================
 # PRIVATE JOIN-APPROVAL WELCOME NOTIFICATIONS
 # ==========================================
 
@@ -4675,6 +4807,7 @@ def main():
     app.add_handler(CommandHandler("broadcast", broadcast_command))
     app.add_handler(ChatJoinRequestHandler(join_request_handler))
     app.add_handler(ChatMemberHandler(approved_member_welcome, ChatMemberHandler.CHAT_MEMBER))
+    app.add_handler(ChatMemberHandler(track_bot_chat_membership, ChatMemberHandler.MY_CHAT_MEMBER))
 
     app.add_handler(PreCheckoutQueryHandler(precheckout_handler))
     app.add_handler(MessageHandler(filters.SUCCESSFUL_PAYMENT, successful_payment_handler))
