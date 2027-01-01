@@ -486,6 +486,17 @@ def init_db():
             due_at TEXT NOT NULL,
             sent INTEGER NOT NULL DEFAULT 0
         );
+        CREATE TABLE IF NOT EXISTS admin_private_messages(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            admin_id INTEGER NOT NULL,
+            recipient_id INTEGER NOT NULL,
+            body TEXT NOT NULL,
+            stars INTEGER NOT NULL DEFAULT 0,
+            status TEXT NOT NULL DEFAULT 'PENDING',
+            charge_id TEXT UNIQUE,
+            created_at TEXT NOT NULL,
+            paid_at TEXT
+        );
         CREATE INDEX IF NOT EXISTS idx_join_verification_reminders_due
             ON join_verification_reminders(sent, due_at);
         """)
@@ -1691,6 +1702,7 @@ def admin_panel_keyboard():
         [InlineKeyboardButton("🛡️ Join Verification", callback_data="admin_join_verification"),
          InlineKeyboardButton("📋 Manage Tasks", callback_data="admin_tasks")],
         [InlineKeyboardButton("⭐ Stars Management", callback_data="admin_stars_home")],
+        [InlineKeyboardButton("💬 Private Messaging", callback_data="admin_private_messages")],
         [InlineKeyboardButton("📋 Manage Star Tasks", callback_data="admin_star_tasks")],
         [InlineKeyboardButton("🏠 Main Menu", callback_data="menu")]
     ])
@@ -3910,6 +3922,80 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         await safe_edit(query, stats_text, grid_keyboard([[InlineKeyboardButton("🔄 Refresh", callback_data="admin_stats")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
         return
 
+    if data == "admin_private_messages":
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        ctx.user_data.clear()
+        await safe_edit(query, "💬 PRIVATE MESSAGING\n━━━━━━━━━━━━━━━━━━\n\nSearch existing TON/GRAM Exchange users by username. Only users who have already started this bot can be found and contacted.", grid_keyboard([
+            [InlineKeyboardButton("🔎 Search Username", callback_data="admin_pm_search")],
+            [InlineKeyboardButton("📋 Recent Messages", callback_data="admin_pm_history")],
+            [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
+        ]))
+        return
+
+    if data == "admin_pm_search":
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        ctx.user_data.clear()
+        ctx.user_data["mode"] = "admin_pm_search"
+        await safe_edit(query, "🔎 USERNAME SEARCH\n━━━━━━━━━━━━━━━━━━\n\nSend a username, for example @username. Only existing bot users can be searched.")
+        return
+
+    if data.startswith("admin_pm_user:"):
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        try:
+            recipient_id = int(data.split(":", 1)[1])
+        except ValueError:
+            await safe_answer(query, "Invalid user.", show_alert=True)
+            return
+        with connect() as db:
+            target = db.execute("SELECT id,username FROM users WHERE id=?", (recipient_id,)).fetchone()
+        if not target:
+            await safe_answer(query, "User not found.", show_alert=True)
+            return
+        ctx.user_data.clear()
+        ctx.user_data["pm_recipient_id"] = recipient_id
+        label = ("@" + target["username"].lstrip("@")) if target["username"] else str(recipient_id)
+        await safe_edit(query, f"👤 USER FOUND\nUsername: {label}\nTelegram ID: {recipient_id}\n🟢 User has started this bot.\n\nChoose message type:", grid_keyboard([
+            [InlineKeyboardButton("🆓 Send Free Message", callback_data="admin_pm_free")],
+            [InlineKeyboardButton("⭐ Send Paid Message", callback_data="admin_pm_paid")],
+            [InlineKeyboardButton("🔎 Search Another", callback_data="admin_pm_search")],
+            [InlineKeyboardButton("⬅️ Messaging Menu", callback_data="admin_private_messages")]
+        ]))
+        return
+
+    if data in ("admin_pm_free", "admin_pm_paid"):
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        if not ctx.user_data.get("pm_recipient_id"):
+            await safe_answer(query, "Search for a recipient first.", show_alert=True)
+            return
+        ctx.user_data["mode"] = "admin_pm_free_body" if data == "admin_pm_free" else "admin_pm_paid_body"
+        await safe_edit(query, "Send the text message now.\n\nRecipient heading:\n⚠️ TELEGRAM SERVICE NOTIFICATION")
+        return
+
+    if data == "admin_pm_history":
+        if not is_admin(uid):
+            await safe_answer(query, "Admin access only.", show_alert=True)
+            return
+        with connect() as db:
+            rows = db.execute("SELECT id,recipient_id,stars,status,created_at FROM admin_private_messages ORDER BY id DESC LIMIT 10").fetchall()
+        lines = ["📋 PRIVATE MESSAGE HISTORY", "━━━━━━━━━━━━━━━━━━"]
+        for row in rows:
+            lines.append(f"#{row['id']} → {row['recipient_id']} | {row['stars']}⭐ | {row['status']} | {row['created_at']}")
+        if not rows:
+            lines.append("No private messages yet.")
+        await safe_edit(query, "\n".join(lines), grid_keyboard([
+            [InlineKeyboardButton("🔄 Refresh", callback_data="admin_pm_history")],
+            [InlineKeyboardButton("⬅️ Messaging Menu", callback_data="admin_private_messages")]
+        ]))
+        return
+
     if data == "admin_broadcast":
         if not is_admin(uid):
             await safe_answer(query, "Admin access only.", show_alert=True)
@@ -5029,6 +5115,86 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     # ADMIN BROADCAST
     # --------------------------------------
 
+    if mode == "admin_pm_search":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("⛔ Admin access only.")
+            return
+        username = text.strip().lstrip("@").lower()
+        if not username or len(username) > 64 or any(ch.isspace() for ch in username):
+            await message.reply_text("Send one username, for example @username.")
+            return
+        with connect() as db:
+            matches = db.execute("SELECT id,username FROM users WHERE lower(username)=? LIMIT 5", (username,)).fetchall()
+        if not matches:
+            await message.reply_text("🔴 NOT FOUND IN BOT USERS\n\nThis username is not in your existing bot-user database. Telegram bots cannot search every Telegram account or check online status.", reply_markup=grid_keyboard([[InlineKeyboardButton("⬅️ Messaging Menu", callback_data="admin_private_messages")]]))
+            return
+        ctx.user_data.pop("mode", None)
+        buttons = []
+        lines = ["🟢 USERNAME FOUND IN BOT DATABASE", "━━━━━━━━━━━━━━━━━━"]
+        for row in matches:
+            label = ("@" + row["username"].lstrip("@")) if row["username"] else "No username"
+            lines.append(f"{label} | ID: {row['id']}")
+            buttons.append([InlineKeyboardButton(f"Select {label} · {row['id']}", callback_data=f"admin_pm_user:{row['id']}")])
+        buttons += [[InlineKeyboardButton("🔎 Search Again", callback_data="admin_pm_search")], [InlineKeyboardButton("⬅️ Messaging Menu", callback_data="admin_private_messages")]]
+        await message.reply_text("\n".join(lines), reply_markup=grid_keyboard(buttons))
+        return
+
+    if mode in ("admin_pm_free_body", "admin_pm_paid_body"):
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("⛔ Admin access only.")
+            return
+        recipient_id = ctx.user_data.get("pm_recipient_id")
+        if not recipient_id or not text or len(text) > 4000:
+            await message.reply_text("Message must be 1–4000 characters. Start again if needed.")
+            return
+        paid = mode == "admin_pm_paid_body"
+        ctx.user_data["pm_body"] = text
+        if not paid:
+            try:
+                await ctx.bot.send_message(chat_id=recipient_id, text="⚠️ TELEGRAM SERVICE NOTIFICATION\n━━━━━━━━━━━━━━━━━━\n\n" + text)
+                with connect() as db:
+                    db.execute("INSERT INTO admin_private_messages(admin_id,recipient_id,body,stars,status,created_at) VALUES(?,?,?,0,'SENT',?)", (uid, recipient_id, text, datetime.now(timezone.utc).isoformat()))
+                ctx.user_data.clear()
+                await message.reply_text("✅ Free message sent.", reply_markup=grid_keyboard([[InlineKeyboardButton("💬 Private Messaging", callback_data="admin_private_messages")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
+            except Exception as exc:
+                ctx.user_data.pop("mode", None)
+                await message.reply_text(f"❌ Delivery failed. The user may have blocked the bot. ({type(exc).__name__})")
+            return
+        ctx.user_data["mode"] = "admin_pm_paid_price"
+        await message.reply_text("⭐ Enter the Telegram Stars price (1–10000).")
+        return
+
+    if mode == "admin_pm_paid_price":
+        if not is_admin(uid):
+            ctx.user_data.clear()
+            await message.reply_text("⛔ Admin access only.")
+            return
+        if not text.isdigit() or not 1 <= int(text) <= 10000:
+            await message.reply_text("Enter a price from 1 to 10,000 Stars.")
+            return
+        recipient_id = ctx.user_data.get("pm_recipient_id")
+        body = ctx.user_data.get("pm_body")
+        if not recipient_id or not body:
+            ctx.user_data.clear()
+            await message.reply_text("Message setup expired. Start again.")
+            return
+        stars = int(text)
+        with connect() as db:
+            cur = db.execute("INSERT INTO admin_private_messages(admin_id,recipient_id,body,stars,status,created_at) VALUES(?,?,?,?, 'PENDING', ?)", (uid, recipient_id, body, stars, datetime.now(timezone.utc).isoformat()))
+            pm_id = cur.lastrowid
+        try:
+            await ctx.bot.send_invoice(chat_id=recipient_id, title="Telegram Service Notification", description="A private text message is available after payment.", payload=f"msgpay:{pm_id}:{stars}", provider_token="", currency="XTR", prices=[LabeledPrice(label="Telegram Service Notification", amount=stars)], need_name=False, need_phone_number=False, need_email=False, need_shipping_address=False, is_flexible=False)
+            ctx.user_data.clear()
+            await message.reply_text(f"⭐ Stars payment request sent to user ID {recipient_id}.\nPrice: {stars} Stars. The text is delivered only after confirmed payment.", reply_markup=grid_keyboard([[InlineKeyboardButton("💬 Private Messaging", callback_data="admin_private_messages")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
+        except Exception as exc:
+            with connect() as db:
+                db.execute("UPDATE admin_private_messages SET status='FAILED' WHERE id=?", (pm_id,))
+            ctx.user_data.clear()
+            await message.reply_text(f"❌ Could not send Stars invoice. ({type(exc).__name__})")
+        return
+
     if mode == "broadcast":
         if not is_admin(uid):
             ctx.user_data.clear()
@@ -5207,6 +5373,15 @@ async def precheckout_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                 return
             await query.answer(ok=True)
             return
+        if len(parts) == 3 and parts[0] == "msgpay":
+            pm_id, expected_amount = int(parts[1]), int(parts[2])
+            with connect() as db:
+                pm = db.execute("SELECT recipient_id,stars,status FROM admin_private_messages WHERE id=?", (pm_id,)).fetchone()
+            if not pm or int(pm["recipient_id"]) != query.from_user.id or pm["status"] != "PENDING" or int(pm["stars"]) != expected_amount or query.currency != "XTR" or query.total_amount != expected_amount:
+                await query.answer(ok=False, error_message="This message payment is invalid or expired.")
+                return
+            await query.answer(ok=True)
+            return
         if len(parts) != 3 or parts[0] != "tgstars":
             await query.answer(ok=False, error_message="Invalid payment order.")
             return
@@ -5283,6 +5458,26 @@ async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_T
                     )
                 except Exception:
                     logging.exception("Could not notify admin %s about join fee", admin_id)
+            return
+        if len(parts) == 3 and parts[0] == "msgpay":
+            pm_id, expected_amount = int(parts[1]), int(parts[2])
+            if payment.currency != "XTR" or payment.total_amount != expected_amount:
+                await update.effective_message.reply_text("Payment details do not match this message request. Contact support.")
+                return
+            with connect() as db:
+                pm = db.execute("SELECT recipient_id,body,stars,status FROM admin_private_messages WHERE id=?", (pm_id,)).fetchone()
+                if not pm or int(pm["recipient_id"]) != user_id or pm["status"] != "PENDING" or int(pm["stars"]) != expected_amount:
+                    await update.effective_message.reply_text("This message payment is invalid, expired, or already processed.")
+                    return
+                db.execute("UPDATE admin_private_messages SET status='PAID',charge_id=?,paid_at=? WHERE id=? AND status='PENDING'", (payment.telegram_payment_charge_id, datetime.now(timezone.utc).isoformat(), pm_id))
+            await update.effective_message.reply_text("✅ Payment confirmed. Your message is being delivered.")
+            try:
+                await ctx.bot.send_message(chat_id=user_id, text="⚠️ TELEGRAM SERVICE NOTIFICATION\n━━━━━━━━━━━━━━━━━━\n\n" + pm["body"])
+                with connect() as db:
+                    db.execute("UPDATE admin_private_messages SET status='DELIVERED' WHERE id=? AND status='PAID'", (pm_id,))
+            except Exception:
+                logging.exception("Paid private message delivery failed for %s", user_id)
+                await update.effective_message.reply_text("Payment received, but delivery failed. Please contact support.")
             return
         if len(parts) != 3 or parts[0] != "tgstars":
             await update.effective_message.reply_text("Payment received, but the order reference could not be matched. Contact support.")
