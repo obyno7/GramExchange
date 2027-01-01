@@ -2470,16 +2470,16 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             return
         await safe_edit(
             query,
-            "💸 WITHDRAW BOT TELEGRAM STARS\\n"
-            "━━━━━━━━━━━━━━━━━━\\n"
-            "Follow these steps using the Telegram account that OWNS this bot:\\n\\n"
-            "1️⃣ Open this bot's profile in Telegram.\\n"
-            "2️⃣ Tap Edit.\\n"
-            "3️⃣ Tap Balance to open the bot's Stars balance.\\n"
-            "4️⃣ Check Available Balance, then tap Withdraw if Telegram makes it available.\\n"
-            "5️⃣ Complete Telegram's security check. Telegram will open a one-time Fragment page.\\n"
-            "6️⃣ Enter your TON wallet address on Fragment and confirm.\\n\\n"
-            "⭐ Usually, Stars become withdrawable 21 days after they are earned, and the minimum is 1,000 eligible Stars. Telegram decides the actual available amount and eligibility.\\n\\n"
+            "💸 WITHDRAW BOT TELEGRAM STARS\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "Follow these steps using the Telegram account that OWNS this bot:\n\n"
+            "1️⃣ Open this bot's profile in Telegram.\n"
+            "2️⃣ Tap Edit.\n"
+            "3️⃣ Tap Balance to open the bot's Stars balance.\n"
+            "4️⃣ Check Available Balance, then tap Withdraw if Telegram makes it available.\n"
+            "5️⃣ Complete Telegram's security check. Telegram will open a one-time Fragment page.\n"
+            "6️⃣ Enter your TON wallet address on Fragment and confirm.\n\n"
+            "⭐ Usually, Stars become withdrawable 21 days after they are earned, and the minimum is 1,000 eligible Stars. Telegram decides the actual available amount and eligibility.\n\n"
             "🔐 Never send your Telegram password or 2-step verification code to this bot or anyone else. Only the bot owner can withdraw. This panel cannot create the private Fragment link.",
             grid_keyboard([
                 [InlineKeyboardButton("🤖 Open TON/GRAM Bot Profile", url="https://t.me/tonGramExchangebot")],
@@ -3797,7 +3797,7 @@ async def button_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
                     ""
                 ])
         lines.append("This is a read-only check. No messages or chat settings are changed.")
-        await safe_edit(query, "\\n".join(lines), grid_keyboard([
+        await safe_edit(query, "\n".join(lines), grid_keyboard([
             [InlineKeyboardButton("🔄 Check Again", callback_data="admin_chatcheck")],
             [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]
         ]))
