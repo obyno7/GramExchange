@@ -5365,7 +5365,7 @@ JOIN_FEE_REMINDER_TEXT = (
 
 
 async def join_verification_reminder_loop(bot):
-    """Send each unpaid join-fee reminder once, using persistent SQLite state."""
+    """Send a payment reminder every 24 hours until the 50-Star invoice is paid."""
     while True:
         try:
             now = datetime.now(timezone.utc).isoformat()
@@ -5378,7 +5378,7 @@ async def join_verification_reminder_loop(bot):
                     (now,)
                 ).fetchall()
                 for row in due:
-                    # Claim before sending to prevent duplicate delivery after a restart.
+                    # Claim this cycle so overlapping polling iterations cannot duplicate it.
                     claimed = db.execute(
                         "UPDATE join_verification_reminders SET sent=1 "
                         "WHERE token=? AND sent=0",
@@ -5406,6 +5406,19 @@ async def join_verification_reminder_loop(bot):
                             "Could not send 24-hour join-fee reminder to user_id=%s",
                             row["user_id"]
                         )
+                    finally:
+                        # Schedule the next daily reminder; successful payment permanently
+                        # leaves sent=1 because the payment handler marks the row as sent.
+                        next_due = (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()
+                        with connect() as db:
+                            db.execute(
+                                "UPDATE join_verification_reminders SET due_at=?, sent=0 "
+                                "WHERE token=? AND sent=1 "
+                                "AND NOT EXISTS (SELECT 1 FROM join_verification_payments p "
+                                "WHERE p.token=join_verification_reminders.token "
+                                "AND p.user_id=join_verification_reminders.user_id)",
+                                (next_due, row["token"])
+                            )
         except Exception:
             logging.exception("Join-fee reminder polling failed")
         await asyncio.sleep(60)
