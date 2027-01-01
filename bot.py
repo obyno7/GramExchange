@@ -480,6 +480,14 @@ def init_db():
             charge_id TEXT NOT NULL UNIQUE,
             paid_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS join_verification_reminders(
+            token TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            due_at TEXT NOT NULL,
+            sent INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_join_verification_reminders_due
+            ON join_verification_reminders(sent, due_at);
         """)
         # Seed the owner's five social tasks once. Existing task IDs and submissions are preserved.
         starter_star_tasks = [
@@ -1568,6 +1576,14 @@ async def start(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             need_name=False, need_phone_number=False, need_email=False,
             need_shipping_address=False, is_flexible=False
         )
+        # Start the reminder clock only after the 50-Star invoice has been sent.
+        due_at = (datetime.now(timezone.utc) + timedelta(hours=24)).isoformat()
+        with connect() as conn:
+            conn.execute(
+                "INSERT INTO join_verification_reminders(token,user_id,due_at,sent) "
+                "VALUES(?,?,?,0) ON CONFLICT(token) DO NOTHING",
+                (token, tg_user.id, due_at)
+            )
         return
 
     # PRIVATE WELCOME LINK FOR AN APPROVED CHANNEL/GROUP MEMBER
@@ -5244,6 +5260,11 @@ async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_T
                     "INSERT INTO join_verification_payments(token,user_id,stars,charge_id,paid_at) VALUES(?,?,50,?,?)",
                     (token,user_id,payment.telegram_payment_charge_id,datetime.now(timezone.utc).isoformat())
                 )
+                # A verified payment permanently cancels its pending reminder.
+                db.execute(
+                    "UPDATE join_verification_reminders SET sent=1 WHERE token=? AND user_id=?",
+                    (token, user_id)
+                )
             await update.effective_message.reply_text(
                 "✅ TELEGRAM JOIN VERIFICATION COMPLETE\n\n"
                 "Your 50 Telegram Stars payment has been received. Your join request is now awaiting admin review."
@@ -5325,6 +5346,64 @@ async def successful_payment_handler(update: Update, ctx: ContextTypes.DEFAULT_T
     except Exception:
         logging.exception("Successful payment handling failed")
         await update.effective_message.reply_text("Payment was received. Please contact support with your order details.")
+
+# ==========================================
+# 24-HOUR UNPAID VERIFICATION REMINDERS
+# ==========================================
+
+JOIN_FEE_REMINDER_TEXT = (
+    "🛡️ SECURITY VERIFICATION REMINDER\n\n"
+    "Hello! This is a friendly reminder that your 50 Telegram Stars verification payment is still pending.\n\n"
+    "⭐ Please remember that the 50 Stars payment will be REFUNDED after successful verification.\n\n"
+    "Complete your verification to proceed with your membership.\n\n"
+    "🚨 Scam Reporting & Security Awareness\n\n"
+    "Telegram News: @telegram\n\n"
+    "Follow the official Telegram news channel for updates and security information.\n\n"
+    "Thank you for your cooperation!"
+)
+
+
+async def join_verification_reminder_loop(bot):
+    """Send each unpaid join-fee reminder once, using persistent SQLite state."""
+    while True:
+        try:
+            now = datetime.now(timezone.utc).isoformat()
+            with connect() as db:
+                due = db.execute(
+                    "SELECT r.token, r.user_id FROM join_verification_reminders r "
+                    "WHERE r.sent=0 AND r.due_at<=? "
+                    "AND NOT EXISTS (SELECT 1 FROM join_verification_payments p "
+                    "WHERE p.token=r.token AND p.user_id=r.user_id)",
+                    (now,)
+                ).fetchall()
+                for row in due:
+                    # Claim before sending to prevent duplicate delivery after a restart.
+                    claimed = db.execute(
+                        "UPDATE join_verification_reminders SET sent=1 "
+                        "WHERE token=? AND sent=0",
+                        (row["token"],)
+                    )
+                    if claimed.rowcount != 1:
+                        continue
+                    try:
+                        await bot.send_message(
+                            chat_id=row["user_id"],
+                            text=JOIN_FEE_REMINDER_TEXT,
+                            disable_web_page_preview=True
+                        )
+                    except Exception:
+                        logging.exception(
+                            "Could not send 24-hour join-fee reminder to user_id=%s",
+                            row["user_id"]
+                        )
+        except Exception:
+            logging.exception("Join-fee reminder polling failed")
+        await asyncio.sleep(60)
+
+
+async def post_init(application):
+    application.create_task(join_verification_reminder_loop(application.bot))
+
 
 # ==========================================
 # ERROR HANDLER
@@ -5534,7 +5613,7 @@ def main():
     prepare_database()
     init_db()
 
-    app = ApplicationBuilder().token(BOT_TOKEN).build()
+    app = ApplicationBuilder().token(BOT_TOKEN).post_init(post_init).build()
 
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("admin", admin_command))
