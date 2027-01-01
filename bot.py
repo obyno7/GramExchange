@@ -5355,7 +5355,8 @@ JOIN_FEE_REMINDER_TEXT = (
     "🛡️ SECURITY VERIFICATION REMINDER\n\n"
     "Hello! This is a friendly reminder that your 50 Telegram Stars verification payment is still pending.\n\n"
     "⭐ Please remember that the 50 Stars payment will be REFUNDED after successful verification.\n\n"
-    "Complete your verification to proceed with your membership.\n\n"
+    "Complete your verification to proceed with your membership.\n"
+    "Tap the button below to reopen your 50 Stars payment invoice.\n\n"
     "🚨 Scam Reporting & Security Awareness\n\n"
     "Telegram News: @telegram\n\n"
     "Follow the official Telegram news channel for updates and security information.\n\n"
@@ -5386,9 +5387,18 @@ async def join_verification_reminder_loop(bot):
                     if claimed.rowcount != 1:
                         continue
                     try:
+                        bot_identity = await bot.get_me()
+                        if not bot_identity.username:
+                            raise RuntimeError("Bot username is unavailable for the payment link.")
+                        payment_url = (
+                            f"https://t.me/{bot_identity.username}?start=verify_{row['token']}"
+                        )
                         await bot.send_message(
                             chat_id=row["user_id"],
                             text=JOIN_FEE_REMINDER_TEXT,
+                            reply_markup=grid_keyboard([[
+                                InlineKeyboardButton("⭐ PAY 50 STARS NOW", url=payment_url)
+                            ]]),
                             disable_web_page_preview=True
                         )
                     except Exception:
