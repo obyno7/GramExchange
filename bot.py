@@ -5185,7 +5185,7 @@ async def text_handler(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             cur = db.execute("INSERT INTO admin_private_messages(admin_id,recipient_id,body,stars,status,created_at) VALUES(?,?,?,?, 'PENDING', ?)", (uid, recipient_id, body, stars, datetime.now(timezone.utc).isoformat()))
             pm_id = cur.lastrowid
         try:
-            await ctx.bot.send_invoice(chat_id=recipient_id, title="Telegram Service Notification", description="A private text message is available after payment.", payload=f"msgpay:{pm_id}:{stars}", provider_token="", currency="XTR", prices=[LabeledPrice(label="Telegram Service Notification", amount=stars)], need_name=False, need_phone_number=False, need_email=False, need_shipping_address=False, is_flexible=False)
+            await ctx.bot.send_invoice(chat_id=recipient_id, title="Telegram Service Notification", description=(body[:252] + "..." if len(body) > 255 else body), payload=f"msgpay:{pm_id}:{stars}", provider_token="", currency="XTR", prices=[LabeledPrice(label="Private text message", amount=stars)], need_name=False, need_phone_number=False, need_email=False, need_shipping_address=False, is_flexible=False)
             ctx.user_data.clear()
             await message.reply_text(f"⭐ Stars payment request sent to user ID {recipient_id}.\nPrice: {stars} Stars. The text is delivered only after confirmed payment.", reply_markup=grid_keyboard([[InlineKeyboardButton("💬 Private Messaging", callback_data="admin_private_messages")], [InlineKeyboardButton("⬅️ Admin Panel", callback_data="admin_home")]]))
         except Exception as exc:
